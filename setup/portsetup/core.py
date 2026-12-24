@@ -237,11 +237,12 @@ def default_source():
 
 
 def settle_source(cfg, say=None):
-    """The Mac app: its source copied into the setup folder (Output/source) and used from there. Inside the app it sits at a
+    """The Mac app and the Linux AppImage: its source copied into the setup folder (Output/source) and used from there. Inside the app it sits at a
     path that changes at every start - a downloaded app runs from a random copy of itself (App Translocation) - and CMake
     remembers the paths it is given: a second start (a resumed or repeated build) would find them gone (2026-12-24, the
     lead's .dmg test). Copied again when the app's source differs (its VERSION file, else its size)."""
-    if not (FROZEN and sys.platform == 'darwin') or not os.path.isdir(cfg.source):
+    # (the Linux AppImage the same: it runs from a read-only mount at a new /tmp/.mount_* path at every start; $APPIMAGE is set)
+    if not (FROZEN and (sys.platform == 'darwin' or os.environ.get('APPIMAGE'))) or not os.path.isdir(cfg.source):
         return
     dest = os.path.join(cfg.output, 'source')
     if os.path.abspath(cfg.source) == os.path.abspath(dest):
@@ -256,7 +257,7 @@ def settle_source(cfg, say=None):
         have = ''
     if have != want or not os.path.isdir(dest):
         if say:
-            say('The setup\'s files copied to Output/source (the app runs from a different place at every start)')
+            say('The setup\'s files copied to Output/source (the setup runs from a different place at every start)')
         if os.path.isdir(dest):
             shutil.rmtree(dest)
         os.makedirs(cfg.output, exist_ok=True)
