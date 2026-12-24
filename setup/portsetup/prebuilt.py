@@ -74,13 +74,25 @@ def sha256_of(path):
 
 
 class UnpackTools(Step):
-    """The ready-built tools for this system (kits/tools-<system>.tar.xz) unpacked into the setup folder, checked first.
-    Runs every time (a few seconds): the translator's files get this moment's time, so its step (which compares them with
-    the source's) finds them current. Without a kit: nothing (the tools are built from source)."""
+    """The ready-built tools for this system (kits/tools-<system>.tar.xz) unpacked into the setup folder, checked first; the
+    translator's files get this moment's time (its step compares them with the source's). Once per kit: a marker holds the
+    kit's SHA-256 (2026-12-25, the lead's resumed .dmg run: unpacked at every start, the translator's new time made the
+    translation run again and 164 of the game's files compile again). Without a kit: nothing (built from source)."""
     name = 'Unpack the ready-built tools'
 
+    def marker(self, cfg):
+        return os.path.join(cfg.root, 'Tools', 'prefix', 'stamps', 'tools-kit')
+
     def done(self, cfg):
-        return entry(cfg) is None
+        e = entry(cfg)
+        if e is None:
+            return True
+        try:
+            with open(self.marker(cfg)) as f:
+                same = f.read().strip() == e['sha256']
+        except OSError:
+            return False
+        return same and all(os.path.exists(os.path.join(cfg.root, n)) for n in e.get('files', ()))
 
     def run(self, cfg, log, progress, cancelled):
         e = entry(cfg)
@@ -101,6 +113,9 @@ class UnpackTools(Step):
             p = os.path.join(root, rel.format(x=x))
             if os.path.exists(p):
                 os.utime(p, (now, now))
+        os.makedirs(os.path.dirname(self.marker(cfg)), exist_ok=True)
+        with open(self.marker(cfg), 'w') as f:
+            f.write(e['sha256'] + '\n')
         log('the ready-built tools unpacked: %d files (%s)' % (sum(1 for m in members if m.isfile()), e['file']))
         progress(1.0)
 
