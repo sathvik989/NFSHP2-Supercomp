@@ -78,6 +78,9 @@ def cli(root, source=None, iso_dir=None, ps5=False, ps5_only=False):
             print('Modern mode also needs: %s. Put them into %s' % ('; '.join(gone), iso))   # (the lead 2026-12-24)
         else:
             print('The required disc image (SLUS-20362) is needed. Put it (.iso) into %s' % iso)
+        if YES:   # (2026-12-25, the Windows run: --yes answered "Check again?" yes for ever - nothing changes on its own: stop)
+            print('Stopping: --yes cannot wait for the discs. Put them in and start again.')
+            return 1
         if not ask('Check again?'):
             return 1
     if not cfg.target:
