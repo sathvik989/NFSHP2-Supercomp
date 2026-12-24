@@ -318,12 +318,34 @@ def settle_source(cfg, say=None):
     except OSError:
         have = ''
     if have != want or not os.path.isdir(dest):
+        # only the files whose bytes differ are replaced, the rest keep their dates (2026-12-25, the lead: "please dont build
+        # the whole game for mac again" - a newer installer's files all carry its commit's date: copied wholesale, every
+        # game file looked changed and the game was compiled again); files the new source no longer has are removed
+        os.makedirs(dest, exist_ok=True)
+        changed = 0
+        keep = set()
+        for d, dirs, files in os.walk(cfg.source):
+            rel = os.path.relpath(d, cfg.source)
+            os.makedirs(os.path.join(dest, rel), exist_ok=True)
+            for f in files:
+                a, b = os.path.join(d, f), os.path.join(dest, rel, f)
+                keep.add(os.path.normpath(b))
+                if os.path.isfile(b) and not os.path.islink(a) and os.path.getsize(a) == os.path.getsize(b):
+                    with open(a, 'rb') as x, open(b, 'rb') as y:
+                        if x.read() == y.read():
+                            continue
+                if os.path.lexists(b):
+                    os.remove(b)
+                shutil.copy2(a, b, follow_symlinks=False)
+                changed += 1
+        for d, dirs, files in os.walk(dest):
+            for f in files:
+                p = os.path.normpath(os.path.join(d, f))
+                if p not in keep:
+                    os.remove(p)
         if say:
-            say('The setup\'s files copied to Output/source (the setup runs from a different place at every start)')
-        if os.path.isdir(dest):
-            shutil.rmtree(dest)
-        os.makedirs(cfg.output, exist_ok=True)
-        shutil.copytree(cfg.source, dest, symlinks=True)
+            say('The setup\'s files copied to Output/source: %d new or changed (the setup runs from a different place '
+                'at every start)' % changed)
         with open(mark, 'w') as f:
             f.write(want + '\n')
     cfg.source = dest
