@@ -127,6 +127,10 @@ def run_python(argv):
         if d not in sys.path:
             sys.path.insert(0, d)
     sys.dont_write_bytecode = True
+    if args[:1] in (['-m'], ['-c']) and os.getcwd() not in sys.path:
+        # (2026-12-25, the lead's .dmg test: "No module named 'gt4_lamps'" at car 70's lamp table) Python puts the current folder
+        # first for -c and -m (a script: its own folder, below); the steps run them in scripts/ and import its modules
+        sys.path.insert(0, os.getcwd())
     try:
         if args[:1] == ['-m']:
             sys.argv = [args[1]] + args[2:]
