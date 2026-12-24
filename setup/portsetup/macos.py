@@ -249,7 +249,9 @@ class BuildPrefix(Step):
         progress(0.5)
         # zlib, static, for this Mac's chip (the source tree's wrappers in zig mode)
         b = out(cfg, 'build', 'zlib-mac')
-        _run(cfg, [cmake_exe(cfg), '-S', tools(cfg, 'zlib'), '-B', b, '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
+        # (--fresh: a configure that failed once - the .dmg test's first start - left a cache without the release flags: zig then
+        # built zlib as debug, with UBSan calls no later link has)
+        _run(cfg, [cmake_exe(cfg), '--fresh', '-S', tools(cfg, 'zlib'), '-B', b, '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
                    '-DCMAKE_C_COMPILER=' + target_cc(cfg), '-DCMAKE_AR=' + wrapper(cfg, 'mac-ar.sh'),
                    '-DCMAKE_RANLIB=' + wrapper(cfg, 'mac-ranlib.sh'), '-DCMAKE_MAKE_PROGRAM=' + ninja_exe(cfg),
                    '-DCMAKE_SYSTEM_NAME=Darwin', '-DCMAKE_INSTALL_PREFIX=' + out(cfg, 'build', 'zlib-mac-install'),

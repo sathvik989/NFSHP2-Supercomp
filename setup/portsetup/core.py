@@ -236,6 +236,36 @@ def default_source():
     return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
+def settle_source(cfg, say=None):
+    """The Mac app: its source copied into the setup folder (Output/source) and used from there. Inside the app it sits at a
+    path that changes at every start - a downloaded app runs from a random copy of itself (App Translocation) - and CMake
+    remembers the paths it is given: a second start (a resumed or repeated build) would find them gone (2026-12-24, the
+    lead's .dmg test). Copied again when the app's source differs (its VERSION file, else its size)."""
+    if not (FROZEN and sys.platform == 'darwin') or not os.path.isdir(cfg.source):
+        return
+    dest = os.path.join(cfg.output, 'source')
+    if os.path.abspath(cfg.source) == os.path.abspath(dest):
+        return
+    def stamp(folder):
+        return '%s %s' % (VERSION, sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(folder) for f in fs))
+    mark = os.path.join(cfg.output, 'source.stamp')
+    want = stamp(cfg.source)
+    try:
+        have = open(mark).read().strip()
+    except OSError:
+        have = ''
+    if have != want or not os.path.isdir(dest):
+        if say:
+            say('The setup\'s files copied to Output/source (the app runs from a different place at every start)')
+        if os.path.isdir(dest):
+            shutil.rmtree(dest)
+        os.makedirs(cfg.output, exist_ok=True)
+        shutil.copytree(cfg.source, dest, symlinks=True)
+        with open(mark, 'w') as f:
+            f.write(want + '\n')
+    cfg.source = dest
+
+
 def make_folders(root):
     """Makes the user's folders; returns the ones that were new."""
     made = []
@@ -296,6 +326,7 @@ def run_steps(cfg, steps, log, progress, on_finish):
     def work():
         ok, message = False, ''
         try:
+            settle_source(cfg, say)
             for line in log_header(cfg, steps):
                 say(line)
             for i, step in enumerate(steps):
