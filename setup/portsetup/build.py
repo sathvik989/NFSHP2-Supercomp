@@ -1119,7 +1119,8 @@ def pc_build_steps(cfg):
     if cfg.target == 'macos':
         from . import macos
         return macos.build_steps(cfg)
-    return [UsePython(), CheckTools(), ExtractGame(), BuildTools(), Translate()] + modern_steps(cfg) + [BuildRuntime(), BuildGame(), Launcher(), InstallGame()]
+    from . import prebuilt
+    return [UsePython(), prebuilt.UnpackTools(), CheckTools(), ExtractGame(), BuildTools(), Translate()] + modern_steps(cfg) + [BuildRuntime(), BuildGame(), Launcher(), InstallGame()]
 
 
 def steps(cfg):

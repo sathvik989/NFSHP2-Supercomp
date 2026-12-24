@@ -365,4 +365,5 @@ def build_steps(cfg):
     """The Windows Build page: the disc's files, the translator, the translation (build.Translate with the .exe tools and
     this module's environment), the game, Play.bat."""
     from . import build
-    return [UsePython(), build.ExtractGame(), BuildTools(), build.Translate()] + build.modern_steps(cfg) + [BuildGame(), build.Launcher(), build.InstallGame()]
+    from . import prebuilt
+    return [UsePython(), prebuilt.UnpackTools(), build.ExtractGame(), BuildTools(), build.Translate()] + build.modern_steps(cfg) + [BuildGame(), build.Launcher(), build.InstallGame()]

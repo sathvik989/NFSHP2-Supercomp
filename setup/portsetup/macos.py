@@ -346,4 +346,5 @@ def download_steps(cfg):
 def build_steps(cfg):
     """The Mac's Build page: the disc's files, the translator, the translation, the game, Play.command."""
     from . import build
-    return [build.UsePython(), build.ExtractGame(), BuildTools(), build.Translate()] + build.modern_steps(cfg) + [BuildGame(), build.Launcher(), build.InstallGame()]
+    from . import prebuilt
+    return [build.UsePython(), prebuilt.UnpackTools(), build.ExtractGame(), BuildTools(), build.Translate()] + build.modern_steps(cfg) + [BuildGame(), build.Launcher(), build.InstallGame()]

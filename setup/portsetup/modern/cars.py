@@ -1335,7 +1335,10 @@ class Tables(Step):
 
 def download_steps(cfg):
     """The downloads for the cars (only when Modern mode is chosen)."""
-    return [download.Download(it) for it in items(cfg)]   # (the wheels: fetched by PythonLibs, by the Python in use)
+    # (2026-12-25) the tools' sources left out when this system's ready-built tools are in the setup (prebuilt.py)
+    from .. import prebuilt
+    skip = prebuilt.replaced_downloads(cfg)
+    return [download.Download(it) for it in items(cfg) if it.key not in skip]   # (the wheels: fetched by PythonLibs, by the Python in use)
 
 
 def build_steps(cfg):
