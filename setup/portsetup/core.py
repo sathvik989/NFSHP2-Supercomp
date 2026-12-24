@@ -225,7 +225,14 @@ def default_source():
     """Our source tree: the folder above setup/; packaged, the 'source' folder beside the setup's program (until the setup
     downloads the release's source archive itself: PLAN.md "Wiring still to do")."""
     if FROZEN:
-        return os.path.join(os.path.dirname(os.path.abspath(sys.executable)), 'source')
+        here = os.path.dirname(os.path.abspath(sys.executable))
+        # the Mac app: inside its own bundle (Contents/Resources/source). Beside the app cannot work there: a downloaded .dmg's
+        # app runs from a random copy of itself (App Translocation, the quarantine mark), away from whatever sat beside it
+        # (2026-12-24, the lead's .dmg test: B402 at the first build step, no source)
+        inside = os.path.join(os.path.dirname(here), 'Resources', 'source')
+        if sys.platform == 'darwin' and os.path.isdir(inside):
+            return inside
+        return os.path.join(here, 'source')
     return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
