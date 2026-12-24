@@ -268,7 +268,8 @@ PS5_WHEELS = {
 def wheels(minor=None, cfg=None):
     """The numpy / Pillow wheels for this Python on this system (none for one without them: M703 then), and the PS5 package's
     cryptography where there is one."""
-    minor = sys.version_info.minor if minor is None else minor
+    if minor is None:  # (2026-12-25) the scripts' Python (core.use_python: 3.12 everywhere), else this one
+        minor = core.PY_MINOR or sys.version_info.minor
     if system(cfg) == 'windows':
         base = WIN_WHEELS.get(minor, [])
     elif system(cfg).startswith('macos-'):
@@ -713,7 +714,7 @@ class PythonLibs(Step):
         self.cfg = cfg
         if not wheels(cfg=cfg):
             raise errors.fail('M703', 'This Python (3.%d) has no numpy / Pillow in this setup version: Python 3.10 to 3.14 '
-                            'is needed for the added cars.' % sys.version_info.minor)
+                            'is needed for the added cars.' % (core.PY_MINOR or sys.version_info.minor))
         dest = tool(cfg, 'python')
         if os.path.isdir(dest):
             shutil.rmtree(dest)

@@ -195,8 +195,8 @@ if __name__ == '__main__':
         sys.exit(core.run_python(sys.argv[2:]))
     # (2026-12-24, the laptop: gt4_import starts gt4_specdb.py with sys.executable - packaged that is THIS program, which then
     # ran the setup instead of the script: "no model code") called as Python is, it is Python: a .py file, or -m / -c / -u /
-    # -B / -I first
-    if core.FROZEN and len(sys.argv) > 1 and (sys.argv[1].lower().endswith('.py') or sys.argv[1] in ('-m', '-c', '-u', '-B', '-I')):
+    # -B / -I / -W ... first (2026-12-25: -W, fsr_to_gtcar.py)
+    if core.FROZEN and len(sys.argv) > 1 and (sys.argv[1].lower().endswith('.py') or sys.argv[1] in ('-m', '-c', '-u', '-B', '-I', '-W', '-X', '-O', '-OO', '-E', '-s', '-S')):
         sys.exit(core.run_python(sys.argv[1:]))
     try:
         sys.exit(main())

@@ -356,7 +356,7 @@ class UsePython(Step):
         with open(os.path.join(d, 'sitecustomize.py'), 'w', newline='\n') as f:
             f.write(SITECUSTOMIZE)
         exec(SITECUSTOMIZE, {})                 # (and this program's own files: the tables, the stamps)
-        core.use_python(exe, os.path.join(cfg.source, 'setup'))
+        core.use_python(exe, os.path.join(cfg.source, 'setup'), minor=12)   # (python.org's 3.12.10)
         log("the setup's scripts run in " + exe)
         progress(1.0)
 

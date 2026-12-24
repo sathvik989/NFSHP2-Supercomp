@@ -82,6 +82,12 @@ LINUX = [
          GH + 'llvm/llvm-project/releases/download/llvmorg-21.1.8/LLVM-21.1.8-Linux-X64.tar.xz',
          2019005384, 'b3b7f2801d15d50736acea3c73982994d025b01c2f035b91ae3b49d1b575732b',
          'LLVM-21.1.8-Linux-X64'),
+    # (2026-12-25, the lead: "ship a real Python") the scripts' Python on Linux: python-build-standalone's CPython 3.12.10 - the
+    # version Windows (python.org's) and the Mac's pins use - not the packaged setup imitating Python (the .dmg / AppImage
+    # tests: -c's folder, -W, sys.executable ...). SHA-256 from the release's SHA256SUMS; build.UsePython switches to it
+    Item('python_pbs', 'Python', '3.12.10', 'PSF-2.0', "runs the setup's scripts",
+         'https://github.com/astral-sh/python-build-standalone/releases/download/20250409/cpython-3.12.10%2B20250409-x86_64-unknown-linux-gnu-install_only.tar.gz',
+         66393557, 'e9cf6f7da499a4400ba30ae1da8f7ef25ce97827bd8c1084717aa05438035186', 'python'),
 ]
 
 
@@ -153,6 +159,11 @@ def macos_items(arch):
              'the compiler, the linker and the Mac\'s headers (no Xcode needed)',
              'https://ziglang.org/download/0.17.1/zig-%s-macos-0.17.1.tar.xz' % zig_arch, *zig, 'zig-%s-macos-0.17.1' % zig_arch),
     ]
+    # (2026-12-25) the scripts' Python, as Linux's (build.UsePython): python-build-standalone's CPython 3.12.10 for this chip
+    out.append(Item('python_pbs', 'Python', '3.12.10', 'PSF-2.0', "runs the setup's scripts",
+                    'https://github.com/astral-sh/python-build-standalone/releases/download/20250409/cpython-3.12.10%%2B20250409-%s-install_only.tar.gz' % ('aarch64-apple-darwin' if arm else 'x86_64-apple-darwin'),
+                    *((15662494, '2d6477ecd10191675b7e7979e4b9e811fef36833ef3a7f3aa445eec305ce59a2') if arm else
+                      (15880018, 'd0d51fa22c0e99b58de1b1b4baeca467d6fd0a1424c7509ea280c0796306c481')), 'python'))
     if arm:  # (Intel's vector names on Apple's chips; its archive has no published digest: pinned 2026-12-23 from one measured
         #  download, its headers the same as the development's Mac build's)
         out.append(Item('simde', 'SIMDe', '0.8.4', 'MIT', 'Intel\'s vector instructions on Apple\'s chips (headers)',

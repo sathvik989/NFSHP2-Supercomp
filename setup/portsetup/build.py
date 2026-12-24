@@ -1069,6 +1069,25 @@ def game_tables_flag(cfg):
     return flags
 
 
+class UsePython(Step):
+    """(2026-12-25, the lead: "ship a real Python") Linux and the Mac as Windows (windows.UsePython): every script from here
+    on runs in python-build-standalone's CPython 3.12.10 (Tools/python_pbs, a download), not in this program - packaged, an
+    imitation of Python that each script calling Python its own way broke (the .dmg / AppImage tests) - with the setup's own
+    source (source/setup: -m portsetup...) on its path. Runs every time (a switch inside this program), first of the Build page."""
+    name = "Use the setup's Python"
+
+    def done(self, cfg):
+        return False
+
+    def run(self, cfg, log, progress, cancelled):
+        exe = os.path.join(download.tools(cfg.root), 'python_pbs', 'bin', 'python3')
+        if not os.path.isfile(exe):
+            raise StepError('T201', "Python for the setup's scripts is missing. Download it again on the Downloads page.")
+        core.use_python(exe, os.path.join(cfg.source, 'setup'), minor=12)
+        log("the setup's scripts run in " + exe)
+        progress(1.0)
+
+
 def build_steps(cfg):
     """What the Build page runs, then the PS5 package's steps when it is asked for (ps5kit.py, every PC target). The PS5 package
     only (the Target page's PS5 choice, the lead 2026-12-24: "only building the PS5 pkg and not the Linux or windows or mac game,
@@ -1100,7 +1119,7 @@ def pc_build_steps(cfg):
     if cfg.target == 'macos':
         from . import macos
         return macos.build_steps(cfg)
-    return [CheckTools(), ExtractGame(), BuildTools(), Translate()] + modern_steps(cfg) + [BuildRuntime(), BuildGame(), Launcher(), InstallGame()]
+    return [UsePython(), CheckTools(), ExtractGame(), BuildTools(), Translate()] + modern_steps(cfg) + [BuildRuntime(), BuildGame(), Launcher(), InstallGame()]
 
 
 def steps(cfg):

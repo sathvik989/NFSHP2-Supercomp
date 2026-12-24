@@ -82,13 +82,16 @@ class Disc:
 FROZEN = bool(getattr(sys, 'frozen', False))
 PY = [sys.executable, '--python'] if FROZEN else [sys.executable or 'python3']
 PY_PATH = []   # folders every script's Python also searches (windows.UsePython: the setup's own source, for -m portsetup...)
+PY_MINOR = None   # (2026-12-25) the scripts' Python's 3.x once use_python switched to it (cars.wheels: their numpy / Pillow)
 
 
-def use_python(exe, *path):
+def use_python(exe, *path, minor=12):
     """(2026-12-24) scripts run by this Python from now on (windows.UsePython: python.org's, in Tools), the folders added to
     their PYTHONPATH (child_env)."""
+    global PY_MINOR
     PY[:] = [exe]
     PY_PATH[:] = [p for p in path if p]
+    PY_MINOR = minor
 
 
 def child_env(environ=None):
@@ -122,7 +125,17 @@ def run_python(argv):
     """python [-B] [-I] (script | -m module | -c code) args..., inside this process; PYTHONPATH's folders first on sys.path (a
     packaged program does not read it). Returns the exit code."""
     import runpy
-    args = [a for a in argv if a not in ('-B', '-I', '-u')]
+    # Python's own options come before the script / -m / -c only (later ones are the script's arguments): the flags dropped,
+    # -W / -X with their value (2026-12-25, the lead's .dmg test: fsr_to_gtcar.py starts obj_to_gt3m.py as
+    # sys.executable -W ignore ...)
+    args = list(argv)
+    while args and args[0] not in ('-m', '-c') and args[0].startswith('-'):
+        if args[0] in ('-W', '-X'):
+            args = args[2:]
+        elif args[0][:2] in ('-W', '-X') or args[0] in ('-B', '-I', '-u', '-O', '-OO', '-E', '-s', '-S', '-q', '-b', '-bb', '-d', '-v'):
+            args = args[1:]
+        else:
+            break
     for d in reversed([d for d in os.environ.get('PYTHONPATH', '').split(os.pathsep) if d]):
         if d not in sys.path:
             sys.path.insert(0, d)
