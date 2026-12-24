@@ -1,0 +1,13 @@
+// {car type, its paint, its swatch colour 0xBBGGRR in the body texels' units}: scripts/swatch_colours.py, do not edit
+{67, 0, @@67:rgb0@@},
+{67, 1, @@67:rgb1@@},
+{67, 2, @@67:rgb2@@},
+{67, 3, @@67:rgb3@@},
+{67, 4, @@67:rgb4@@},
+{67, 5, @@67:rgb5@@},
+{67, 6, @@67:rgb6@@},
+{67, 7, @@67:rgb7@@},
+{67, 8, @@67:rgb8@@},
+{67, 9, @@67:rgb1@@},
+{67, 10, @@67:rgb10@@},
+{67, 11, @@67:rgb11@@},

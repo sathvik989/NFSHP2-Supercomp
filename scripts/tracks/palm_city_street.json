@@ -1,0 +1,156 @@
+{
+ "_about": "M-WC (the lead 2026-12-09 drew it on the track map page): track 67 'Palm City Street', his loop over Palm City's roads through the road we opened for the old 67 (no collision on the disc there: native/road_collision.inc makes it at the race's start from the opened barriers, kNew's barrier points), replacing the opened-route 67. Built on route 62's file (its ground under all but the opened road's ~360 units); the start at route 62's own ForwardStartLine (on the drawn lap: no pin was placed). scripts/stitch_drawn.py builds track_editor/stitched/TRACKB67.LZC from it.",
+ "number": 67,
+ "name": "Palm City Street",
+ "plan": "Palm City Street",
+ "base": 62,
+ "donor": 63,
+ "ground_donors": [
+  63
+ ],
+ "ai_files": [
+  62,
+  63
+ ],
+ "start": [
+  -1084.37,
+  60.09
+ ],
+ "path_step": 60.0,
+ "logo": {
+  "_about": "the track select's name logo (scripts/track_logo.py): Tropics lettering - 'Palm City' from Palm City Island's logo, 'Street' from S (Scenic Drive) t (Tropical Circuit) r e e (Scenic Drive) t; reversed: + Scenic Drive II's 'II'",
+  "model": "LOGOTRACK62",
+  "spacing": 3,
+  "lines": [
+   [
+    10,
+    55,
+    [
+     [
+      "LOGOTRACK62",
+      [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      {
+       "ref": 1
+      }
+     ]
+    ]
+   ],
+   [
+    10,
+    108,
+    [
+     [
+      "LOGOTRACK13",
+      [
+       0
+      ]
+     ],
+     [
+      "LOGOTRACK63",
+      [
+       17
+      ]
+     ],
+     [
+      "LOGOTRACK13",
+      [
+       8
+      ]
+     ],
+     [
+      "LOGOTRACK13",
+      [
+       12
+      ]
+     ],
+     [
+      "LOGOTRACK13",
+      [
+       12
+      ]
+     ],
+     [
+      "LOGOTRACK63",
+      [
+       17
+      ]
+     ]
+    ]
+   ]
+  ],
+  "reverse": [
+   "LOGOTRACK13R",
+   [
+    13,
+    14
+   ]
+  ],
+  "reverse_gap": 22
+ },
+ "ai_line": "splice",
+ "keep_barriers": true,
+ "map": "splice",
+ "collision_frozen": "track_editor/stitched/frozen/TRACKB67_collision.LZC",
+ "_parkland_method": "the lead 2026-12-11 ('lets finish the other two'): Parkland's method - the main line from his LINE guide (line<n>.txt; until then the base's routes in whole runs), the base's shortcuts grafted on (graft), traffic on the base's own lanes where they run our way, every old barrier kept, the collision frozen as dialled in, the base's own minimap with the unused roads cleared",
+ "collision_reset": {
+  "radius": 25.0
+ },
+ "drop_barriers_on_line": 5.0,
+ "_loop": "the lead 2026-12-11: the small loop is the track; 'the entire top left of the old map stays, the one with the multiple pathways': shortcuts inside it grafted (graft), the minimap = the base map's lines in and round the loop, framed on it (track_minimap.build_crop)",
+ "ai_line_files": [
+  62
+ ],
+ "splices": [
+  [
+   4,
+   10
+  ]
+ ],
+ "drop_routes": [],
+ "reverse": true,
+ "splice_tail": true,
+ "traffic": "base",
+ "cops": "base",
+ "_donor_lines": "the lead 2026-12-11 afternoon (the helper): 'reset the cops, ai and traffic lines to the donor map' - Original + my new road: route 62's racing routes, traffic routes (traffic: base) and cops (cops: base) as its file has them, the new road spliced in from r4 (cut after its point 38) to r10 (from its point 58: splice_tail - r10 is the old road beside the new one) along his LINE guide. The drawn lap runs AGAINST route 62's routes all the way round, so the lap is built the routes' way (reverse) and HIS direction is the track's Reverse race (the game reverses EA's routes itself); r4's points after the cut and r10's before it are gone (the splice's trims)",
+ "guide_heights": true,
+ "_guides_both_ways": "(the lead 2026-12-18) his two guides of 2026-12-11 shape the new road for both races; a guide laid since then the other way round from the lap is the reversed race's only (his 8-point one)",
+ "guides_both_ways": [[-982.1, -33.3], [-969.7, -71.0]],
+ "_guide_heights": "the lead 2026-12-11: 'the racer line seems to go up and down in some places not sticking to the road' - points on his LINE guide take the road at the guide's own height (a recipe switch: Parkland Curve, signed off, is left as built)",
+ "map_source": "mini3d",
+ "_map_source": "the lead 2026-12-11: 'remake the minimap using the trackselect 3d map because that one has all the roads including the complex city routes near the stadium' (TRACK62_MINI in FRONTEND/FRONTB.BUN, scripts/track_mini3d.py)",
+ "stack_flags": true,
+ "_stack_flags": "the lead 2026-12-11: 'the collision is not smooth in the added road, its like the cars are jumping' - the terrain under the new road flagged (bit 0) so the game's ground search looks on for the road above it",
+ "_map": "the lead 2026-12-11 evening: 'about the minimap, can we reuse the old one, just add in the new road' - route 62's own map and frame, the lap drawn in where it leaves the base's line (map_source is not read by splice; crop + mini3d was the version before)",
+ "map_add_only": true,
+ "map_cut_no_ai": true,
+ "_map_cut_no_ai": "the lead 2026-12-11 night: 'wherever there is no AI line, cut it, dont make a new map for the rest of the road, just cut part of the map. Do maintain the thickness and neatness at the junctions of the new road'",
+ "map_sheath": true,
+ "_map_sheath": "the lead 2026-12-12: the line's thickness 'looks like it was eaten' - the finished map's line raised to the stock map's own cross-section along its centre line (track_minimap.py), for all our maps",
+ "map_clear_only": true,
+ "map_specks": true,
+ "_map_clear_only": "the lead 2026-12-12 ('do parkland curve and palm city street as well'): Wine Country's speck fixes - a cleared pixel only ever goes towards the background (no redrawn edge beside the kept line), leftover specks cleared",
+ "distance_zero_back": 150.0,
+ "beacop_starts": "ea",
+ "reverse_lines": true,
+ "_reverse_lines": "2026-12-17: the reversed race's driving lines back at their places (scripts/reverse_line.py restore)",
+ "times_of_day": [
+  {
+   "_about": "the lead 2026-12-12 ('add the corresponding weather that the locations have'): the same lap on the location's other time of day (EA's copies), listed under the layout in the track select",
+   "number": 76,
+   "routes": {
+    "62": 65,
+    "63": 66
+   }
+  }
+ ]
+}

@@ -1,0 +1,6 @@
+# (H109) gp tables moved for the native player system (eerecomp --remaps), the RELEASE build (see native/remaps.txt).
+gp 003358F0  # (r28 in a release save state; the beta's gp - 0x5848 rule does not hold here)
+00330728 8 07E01000 07E00000 4D44  # Player::pPlayersByNumber[2] -> [4]
+00330730 8 07E01010 07E00000 4D44  # Player::pPlayersByIndex[2] -> [4]
+00330350 2 07E01084 07E00000 4D44  # CurrentJoystickTypes[2] -> [4] (joysticks.cpp)
+00330610 8 07E01090 07E00000 4D44  # FlailerScreenList::JoyHandler's LastLoopCounterByPort[2] -> [4] (joysticks.cpp: the menus on ports 3 / 4)

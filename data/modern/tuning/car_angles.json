@@ -1,0 +1,257 @@
+{
+ "about": "The car tester's camera poses (H119 part 4): the lead's photo-mode angles of 2026-11-26 around the Corvette on Coastal Parklands, in the car's frame: eye / look = (forward, left, up) units from the car's position; fov in bAngle units (the debug camera's float) and degrees; roll radians. Made by scripts/car_angles.py.",
+ "poses": [
+  {
+   "name": "01_front_left_wheel_low",
+   "eye": [
+    1.7559,
+    -1.6449,
+    0.0747
+   ],
+   "look": [
+    -12.4767,
+    12.3932,
+    -0.5295
+   ],
+   "fov": 13020.0,
+   "fov_degrees": 71.52,
+   "roll": 0.0,
+   "car_type": "0",
+   "distance": 2.407
+  },
+  {
+   "name": "02_left_side",
+   "eye": [
+    -0.1984,
+    -3.2075,
+    -0.0299
+   ],
+   "look": [
+    -1.3739,
+    16.6803,
+    1.7284
+   ],
+   "fov": 13020.0,
+   "fov_degrees": 71.52,
+   "roll": 0.0,
+   "car_type": "0",
+   "distance": 3.214
+  },
+  {
+   "name": "03_right_three_quarter_high",
+   "eye": [
+    -0.578,
+    -3.7508,
+    2.3818
+   ],
+   "look": [
+    -0.9454,
+    12.7811,
+    -8.8681
+   ],
+   "fov": 13020.0,
+   "fov_degrees": 71.52,
+   "roll": 0.0,
+   "car_type": "0",
+   "distance": 4.481
+  },
+  {
+   "name": "04_top_nose_right",
+   "eye": [
+    -0.6087,
+    0.1381,
+    4.0138
+   ],
+   "look": [
+    -0.6206,
+    1.5526,
+    -15.9361
+   ],
+   "fov": 13020.0,
+   "fov_degrees": 71.52,
+   "roll": 0.0,
+   "car_type": "0",
+   "distance": 4.062
+  },
+  {
+   "name": "05_top_nose_left",
+   "eye": [
+    -0.6087,
+    0.1381,
+    4.0138
+   ],
+   "look": [
+    -0.5673,
+    -1.2762,
+    -15.9361
+   ],
+   "fov": 13020.0,
+   "fov_degrees": 71.52,
+   "roll": 0.0,
+   "car_type": "0",
+   "distance": 4.062
+  },
+  {
+   "name": "06_front_right_three_quarter_high",
+   "eye": [
+    -0.4135,
+    3.1771,
+    2.2459
+   ],
+   "look": [
+    0.0555,
+    -13.2749,
+    -9.1168
+   ],
+   "fov": 13020.0,
+   "fov_degrees": 71.52,
+   "roll": 0.0,
+   "car_type": "0",
+   "distance": 3.913
+  },
+  {
+   "name": "07_right_side_low",
+   "eye": [
+    -0.4542,
+    3.2747,
+    0.3701
+   ],
+   "look": [
+    -0.2308,
+    -16.685,
+    -0.8794
+   ],
+   "fov": 13020.0,
+   "fov_degrees": 71.52,
+   "roll": 0.0,
+   "car_type": "0",
+   "distance": 3.327
+  },
+  {
+   "name": "08_right_side",
+   "eye": [
+    -0.4536,
+    3.2747,
+    -0.0297
+   ],
+   "look": [
+    -0.0778,
+    -16.6112,
+    2.0695
+   ],
+   "fov": 13020.0,
+   "fov_degrees": 71.52,
+   "roll": 0.0,
+   "car_type": "0",
+   "distance": 3.306
+  },
+  {
+   "name": "09_rear_low",
+   "eye": [
+    -4.1275,
+    0.1076,
+    -0.0311
+   ],
+   "look": [
+    15.771,
+    0.7411,
+    1.8799
+   ],
+   "fov": 13020.0,
+   "fov_degrees": 71.52,
+   "roll": 0.0,
+   "car_type": "0",
+   "distance": 4.129
+  },
+  {
+   "name": "10_rear_chase",
+   "eye": [
+    -4.1289,
+    0.1026,
+    1.0314
+   ],
+   "look": [
+    14.8548,
+    0.1833,
+    -5.2626
+   ],
+   "fov": 13020.0,
+   "fov_degrees": 71.52,
+   "roll": 0.0,
+   "car_type": "0",
+   "distance": 4.257
+  },
+  {
+   "name": "11_top_rear",
+   "eye": [
+    -3.5205,
+    0.1054,
+    2.8744
+   ],
+   "look": [
+    8.7441,
+    0.1579,
+    -12.9237
+   ],
+   "fov": 13020.0,
+   "fov_degrees": 71.52,
+   "roll": 0.0,
+   "car_type": "0",
+   "distance": 4.546
+  },
+  {
+   "name": "12_top_front",
+   "eye": [
+    2.5906,
+    -0.1306,
+    2.7504
+   ],
+   "look": [
+    -10.073,
+    -0.1666,
+    -12.7297
+   ],
+   "fov": 13020.0,
+   "fov_degrees": 71.52,
+   "roll": 0.0,
+   "car_type": "0",
+   "distance": 3.781
+  },
+  {
+   "name": "13_front_high",
+   "eye": [
+    3.6368,
+    0.0095,
+    1.3832
+   ],
+   "look": [
+    -14.4865,
+    -0.0421,
+    -7.0752
+   ],
+   "fov": 13020.0,
+   "fov_degrees": 71.52,
+   "roll": 0.0,
+   "car_type": "0",
+   "distance": 3.891
+  },
+  {
+   "name": "14_rear_low_far",
+   "eye": [
+    4.4136,
+    -0.0862,
+    -0.0305
+   ],
+   "look": [
+    -15.5636,
+    -0.1434,
+    0.9206
+   ],
+   "fov": 13020.0,
+   "fov_degrees": 71.52,
+   "roll": 0.0,
+   "car_type": "0",
+   "distance": 4.415
+  }
+ ]
+}

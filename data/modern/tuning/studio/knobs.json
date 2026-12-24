@@ -1,0 +1,17 @@
+[
+ {"name": "reflect_strength", "group": "Reflections", "title": "Strength", "help": "How much of the reflection lies on the paint. 0: none.", "unit": "%", "low": 0, "high": 300, "step": 5, "unset": 100},
+ {"name": "reflect_brightness", "group": "Reflections", "title": "Brightness", "help": "Lifts or lowers the darker parts of what is reflected; white stays white.", "unit": "%", "low": 30, "high": 300, "step": 5, "unset": 100},
+ {"name": "reflect_contrast", "group": "Reflections", "title": "Contrast", "help": "More: bright things stand out against dark ones.", "unit": "%", "low": 30, "high": 250, "step": 5, "unset": 100},
+ {"name": "reflect_colour", "group": "Reflections", "title": "Colour", "help": "0: grey reflections, 100: the world's own colours.", "unit": "%", "low": 0, "high": 250, "step": 5, "unset": 100},
+ {"name": "reflect_paint", "group": "Reflections", "title": "Car paint in it", "help": "How far a reflection takes the car's own colour.", "unit": "%", "low": 0, "high": 100, "step": 1, "unset": 8},
+ {"name": "reflect_reach", "group": "Reflections", "title": "Reach", "help": "How far away things are still reflected; past it only the sky.", "unit": "m", "low": 20, "high": 2000, "step": 20, "unset": 2000},
+ {"name": "car_bake", "group": "Car light", "title": "Baked light", "help": "How far the paint takes the colour of the baked light round the car. 0: EA's light alone.", "unit": "%", "low": 0, "high": 400, "step": 5, "unset": 100},
+ {"name": "head_light", "group": "Headlights", "title": "Brightness", "help": "How bright the beams are. Two beams on one place count as the brighter one.", "unit": "%", "low": 0, "high": 300, "step": 5, "unset": 100},
+ {"name": "head_spread", "group": "Headlights", "title": "Spread", "help": "How wide the beam is, from edge to edge. A real low beam: 30 to 60.", "unit": "deg", "low": 10, "high": 110, "step": 2, "unset": 40},
+ {"name": "head_spread_fade", "group": "Headlights", "title": "Spread fade", "help": "0: as bright at the sides as in the middle. 100: bright in the middle, soft sides.", "unit": "%", "low": 0, "high": 100, "step": 5, "unset": 50},
+ {"name": "head_throw", "group": "Headlights", "title": "Throw", "help": "How far the beam reaches. A low beam: 60 to 80, a high beam: 150 and more.", "unit": "m", "low": 15, "high": 250, "step": 5, "unset": 70},
+ {"name": "head_throw_fade", "group": "Headlights", "title": "Throw fade", "help": "0: holds its light to the end. 100: most of it close to the car.", "unit": "%", "low": 0, "high": 100, "step": 5, "unset": 50},
+ {"name": "head_height", "group": "Headlights", "title": "Height", "help": "How far the beam rises over the level of the lamps. 0: a strict low beam; more lights signs, walls and trees higher up.", "unit": "deg", "low": 0, "high": 20, "step": 0.5, "unset": 3},
+ {"name": "head_on_cars", "group": "Headlights", "title": "Light on cars", "help": "How much headlight shows on the cars themselves: on the paint and in its reflections.", "unit": "%", "low": 0, "high": 100, "step": 5, "unset": 30},
+ {"name": "tail_light", "group": "Headlights", "title": "Taillights", "help": "The red light on the road behind a car whose lights are on. 100: as bright as braking.", "unit": "%", "low": 0, "high": 100, "step": 5, "unset": 40}
+]

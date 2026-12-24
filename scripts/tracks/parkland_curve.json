@@ -1,0 +1,147 @@
+{
+ "_about": "M-WC (the lead 2026-12-09 drew it on the track map page; 2026-12-10: 'let me do Parkland Curve by myself', 'Overwrite the parkland curve with the one i made'): track 68 'Parkland Curve', the lead's drawn loop over Coastal Parklands' roads, replacing the old opened-route 68. Built on route 11's file (its ground lies under all but ~190 of the lap's 4,300 units: corners the drawn line cuts); 13 / 12 for any ground 11 lacks. scripts/stitch_drawn.py builds track_editor/stitched/TRACKB68.LZC from it.",
+ "number": 68,
+ "name": "Parkland Curve",
+ "plan": "Parkland Curve",
+ "base": 11,
+ "donor": 13,
+ "ground_donors": [
+  13,
+  12
+ ],
+ "ai_files": [
+  11,
+  12,
+  13
+ ],
+ "start": [
+  8.61,
+  -462.78
+ ],
+ "path_step": 60.0,
+ "logo": {
+  "_about": "the track select's name logo (scripts/track_logo.py): Parkland lettering - 'Parkland' from Coastal Parklands' logo, 'Curve' from C u (Tropical Circuit) r v e (Scenic Drive); reversed: + Scenic Drive II's 'II'",
+  "model": "LOGOTRACK11",
+  "spacing": 3,
+  "lines": [
+   [
+    10,
+    55,
+    [
+     [
+      "LOGOTRACK11",
+      [
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14
+      ]
+     ]
+    ]
+   ],
+   [
+    10,
+    108,
+    [
+     [
+      "LOGOTRACK63",
+      [
+       9
+      ]
+     ],
+     [
+      "LOGOTRACK63",
+      [
+       14
+      ]
+     ],
+     [
+      "LOGOTRACK13",
+      [
+       8
+      ]
+     ],
+     [
+      "LOGOTRACK13",
+      [
+       11
+      ]
+     ],
+     [
+      "LOGOTRACK13",
+      [
+       12
+      ]
+     ]
+    ]
+   ]
+  ],
+  "reverse": [
+   "LOGOTRACK13R",
+   [
+    13,
+    14
+   ]
+  ],
+  "reverse_gap": 22
+ },
+ "road_points": [
+  [
+   515,
+   115
+  ],
+  [
+   -75,
+   -201
+  ],
+  [
+   -216,
+   -669
+  ]
+ ],
+ "_road_points": "the lead's F9 road points (native/new_tracks.cpp's row): scripts/road_ground.py makes their roads' ground offline; the AI line's filled runs are re-routed along those roads",
+ "ai_line": "splice",
+ "ai_line_files": [
+  11
+ ],
+ "_ai_line": "the lead 2026-12-11: Coastal Parklands' routes as they are (shortcuts, traffic, signposts), the south loop (routes 1, 5, 6, 7) dropped, route 3 -> 2 joined by his LINE guide's curve at the bottom corner (stitch_drawn: splice); the collision frozen as he dialled it in",
+ "map_snap": false,
+ "drop_routes": [
+  1,
+  5,
+  6,
+  7
+ ],
+ "splices": [
+  [
+   3,
+   2
+  ]
+ ],
+ "reverse_lines": "base",
+ "_reverse_lines": "2026-12-17: the spliced routes' reversed driving lines put back at their places, and the lead's guide for the reversed race (line68.txt's second, laid against the lap) written into them alone: scripts/reverse_line.py",
+ "collision_frozen": "track_editor/stitched/frozen/TRACKB68_collision.LZC",
+ "keep_barriers": true,
+ "map": "splice",
+ "map_sheath": true,
+ "_map_sheath": "the lead 2026-12-12: the line's thickness 'looks like it was eaten' - the finished map's line raised to the stock map's own cross-section along its centre line (track_minimap.py), for all our maps",
+ "map_clear_only": true,
+ "map_specks": true,
+ "_map_clear_only": "the lead 2026-12-12 ('do parkland curve and palm city street as well'): Wine Country's speck fixes - a cleared pixel only ever goes towards the background (no redrawn edge beside the kept line), leftover specks cleared",
+ "beacop_starts": "ea",
+ "times_of_day": [
+  {
+   "_about": "the lead 2026-12-12 ('add the corresponding weather that the locations have'): the same lap on the location's other time of day (EA's copies), listed under the layout in the track select",
+   "number": 74,
+   "routes": {
+    "11": 14,
+    "12": 15,
+    "13": 16
+   }
+  }
+ ]
+}

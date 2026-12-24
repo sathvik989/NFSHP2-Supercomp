@@ -1,0 +1,1 @@
+# the track editor's race (track_editor.cpp): start x y z heading width | checkpoint x0 y0 x1 y1 z [off] [nosplit] | finish x0 y0 x1 y1 z | checkpoints off

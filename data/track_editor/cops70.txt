@@ -1,0 +1,114 @@
+# the track editor's cops (track_editor.cpp COPS, cops_edit.cpp: used in place of the track file's at its load):
+# trap NAME x y beacop_forward beacop_reverse | block NAME x y direction(0 both 1 fwd 2 rev) spike_side difficulty closure
+# | landmark type uncloak n x0 y0 .. (a polygon of 3..6 points; the type is the place the cops' speech names)
+trap Radar21_23 1480.87 62.7869 0 0
+trap Radar21_25 1540.91 -343.64 0 0
+trap Radar21_29 1611.26 -611.278 0 0
+trap Radar21_31 1555.1 -975.106 0 0
+trap Radar22_001_BeA 162.641 -429.477 0 0
+trap Radar22_05 21.7022 -296.265 0 0
+trap Radar22_07 26.9734 -151.739 0 0
+trap Radar22_08 -74.0058 115.894 0 0
+trap Radar22_09 -238.485 344.384 0 0
+trap Radar22_11 -143.629 640.459 0 0
+trap Radar22_13 308.162 788.283 0 0
+trap Radar22_15 211.7 1150.47 0 0
+trap Radar22_17 427.447 1496.7 0 0
+trap Radar22_19 713.351 1417.83 0 0
+trap Radar22_21 922.025 1478.27 0 0
+trap Radar22_23 1173.99 1118.25 0 0
+trap Radar22_25 1077.27 822.066 0 0
+trap Radar22_27 1453.46 626.467 0 0
+trap Radar22_29 1564.51 257.189 0 0
+trap Radar22_31 1478.07 239.4 0 0
+trap Radar22_41 683.336 -261.145 0 0
+trap Radar22_43 520.838 -286.755 0 0
+trap Radar21_38 1078.81 -1519.82 0 0
+trap Radar21_42 943.799 -1163.47 0 0
+trap Radar21_40 768.263 -1501.78 0 0
+trap Radar21_41 875.516 -1325.15 0 0
+trap Radar21_44 698.96 -1213.07 0 0
+trap Radar21_001_BeA 492.658 -1443.79 0 0
+trap Radar21_02 161.48 -1587.77 0 0
+trap Radar21_03 -36.5644 -1462.66 0 0
+trap Radar21_04 -113.805 -1083.62 0 0
+trap Radar21_05 106.42 -1070.51 0 0
+trap Radar21_06 15.7723 -964.471 0 0
+trap Radar21_06a 182.117 -841.388 0 0
+trap Radar21_07 359.67 -821.862 0 0
+trap Radar21_08 617.637 -728.919 0 0
+trap Radar21_32 1730.53 -1061.42 1 0
+trap Radar21_34 1659.57 -1365 0 0
+trap Radar21_36 1497.46 -1466.06 0 1
+trap Radar21_CopSpaw 895.972 -1065.89 0 0
+block RB21_Easy_B11 1406.17 -81.113 2 2 0 0
+block RB21_Easy_B12 1508.79 -345.927 0 0 0 0
+block RB21_Easy_R13 1729.88 -1031.28 2 1 0 0
+block RB21_Hard_F15 1480.14 -232.363 2 0 2 0
+block RB21_Hard_R04 1606.19 -641.707 1 0 2 0
+block RB21_Hard_R06 1473.29 -158.12 1 2 2 0
+block RB21_Med_R03 1513.19 -930.218 2 2 1 0
+block RB22_Easy_B03 144.129 -417.64 0 0 0 0
+block RB22_Easy_B05 5.35519 -89.9911 0 0 0 0
+block RB22_Easy_B07 -161.457 239.304 0 0 0 0
+block RB22_Easy_B11 193.608 1030.08 0 0 0 0
+block RB22_Easy_B13 419.382 1528.86 0 0 0 0
+block RB22_Easy_B17 1237.81 813.57 0 0 0 0
+block RB22_Easy_B19 1582.3 391.593 0 0 0 0
+block RB22_Hard_B15 1424.85 713.94 0 0 2 0
+block RB22_Hard_F01 14.0334 -237.242 2 0 2 0
+block RB22_Hard_F02 -24.395 341.943 2 2 2 0
+block RB22_Hard_F04 -180.056 485.752 2 1 2 0
+block RB22_Hard_F07 173.982 689.398 2 0 2 0
+block RB22_Hard_F14 617.29 1504.79 2 0 2 0
+block RB22_Hard_F16 1156.2 1147.82 2 0 2 0
+block RB22_Hard_F17 1119.83 966.589 2 0 2 0
+block RB22_Hard_F19 1467.2 592.807 2 0 2 0
+block RB22_Hard_R13 1425.72 647.679 1 0 2 0
+block RB22_Hard_R17 1134.07 1203.85 1 0 2 0
+block RB22_Hard_R21 126.211 671.563 1 0 2 0
+block RB22_Hard_R22 0.764843 297.354 1 1 2 0
+block RB22_Hard_R23 13.7074 -315.886 1 0 2 0
+block RB22_Med_B12 903.625 1456.43 0 0 1 0
+block RB22_Med_F03 -244.667 318.449 2 1 1 0
+block RB22_Med_F05 -131.222 632.636 2 1 1 0
+block RB22_Med_F11 394.889 1422.75 2 2 1 0
+block RB22_Med_F13 468.532 1617.05 2 1 1 0
+block RB22_Med_F17 1546.94 260.609 1 1 1 0
+block RB22_Med_F19 1037.93 1425.03 2 1 1 0
+block RB22_Med_R03 388.93 -360.798 1 0 1 0
+block RB22_Med_R19 1558.06 270.956 2 2 1 0
+block RB22_Med_R23 1178.67 1040.02 1 0 1 0
+block RB22_Med_R26 585.593 1554.84 1 0 1 0
+block RB22_Med_R27 440.214 1595.6 1 2 1 0
+block RB22_Med_R29 215.335 1443.3 1 0 1 0
+block RB22_Med_R31 -229.393 430.848 1 0 1 0
+block RB22_Med_R33 -207.774 268.864 1 0 1 0
+block RB22_Med_R35 -64.1897 30.3342 1 0 1 0
+block RB22_Med_R01 545.44 -135.946 1 1 1 0
+block RB21_Easy_B17 800.249 -1427.91 0 0 0 0
+block RB21_Med_F22 1054.72 -1532.13 2 2 1 0
+block RB21_Easy_B25 941.143 -1142.46 0 0 0 0
+block RB21_Hard_R22 575.338 -1332.5 1 0 2 0
+block RB21_Easy_B04 211.828 -818.883 0 0 0 0
+block RB21_Easy_B05 589.434 -731.038 0 0 0 0
+block RB21_Easy_B14 1702.34 -1325.72 0 0 0 0
+block RB21_Easy_F02 183.528 -1580.03 2 0 0 0
+block RB21_Easy_R22 39.2969 -1557.61 1 0 0 0
+block RB21_Easy_R24 338.594 -1569.35 1 0 0 0
+block RB21_Hard_F04 -100.125 -1106.79 2 1 2 0
+block RB21_Hard_F06 123.611 -1072.49 2 0 2 0
+block RB21_Hard_F07 272.756 -876.216 2 0 2 0
+block RB21_Hard_F10 1590.27 -675.151 2 0 2 0
+block RB21_Hard_F13 1601.82 -1440.65 2 0 2 0
+block RB21_Hard_R20 34.3471 -950.842 1 0 2 0
+block RB21_Med_B15 1463.99 177.722 0 0 1 0
+block RB21_Med_R20 629.715 -710.269 1 2 1 0
+block RB70_1 1534.34 -765.525 0 0 1 0
+block RB70_2 1040.64 797.113 0 0 1 0
+landmark 173 0 4 778.931 -1049.39 987.086 -1278.87 1074.1 -1181.62 873.624 -970.905
+landmark 43 0 6 723.936 -1641.04 897.114 -1705.88 1083.09 -1586.44 1493.43 -1564.26 1477.66 -1283.29 1111.59 -1427.09
+landmark 18 0 4 823.812 -779.075 825.091 -852.441 929.169 -853.721 925.756 -778.222
+landmark 225 0 5 1433.48 -721.08 1394.27 -899.033 1645.21 -858.013 1758.62 -674.631 1545.07 -570.273
+landmark 90 0 6 -123.337 -1653.07 5.48094 -1708.52 346.719 -1707.67 548.05 -1461.97 478.949 -1409.08 328.804 -1536.19
+landmark 185 0 5 1296.28 379.084 1297.13 194.816 1352.58 10.547 1654.58 -32.9609 1636.51 264.696

@@ -1,0 +1,6 @@
+911turbo.front.grip = 1.24
+911turbo.rear.force = 1.33
+911turbo.rear.slip_angle = 1.63
+all.front.grip = 1.24
+all.rear.force = 1.33
+all.rear.slip_angle = 1.63

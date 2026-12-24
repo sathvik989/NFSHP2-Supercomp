@@ -1,0 +1,19 @@
+# H90: the lead's GT3 roster (Road Cars Roster - Class Performance Analysis.pdf, 2026-11-15), one row per GT3 add-on
+# still to import (the 911 GT3 and the Zonda C12S are cars 67 / 68). model_car: the PDF's closest NFS wheelbase;
+# handling_car: the first car of its handling donor (FR / MR / RR); awd_car: AWD cars' AWD comparison (empty, and every
+# FF car: the closest NFS AWD car by wheelbase, gt3_import.py). hp / kg / top: the PDF's. scripts/gt3_import.py reads it. zero60 (H93): the PDF's 0-60 mph, s.
+label	name	short	class	drive	wb_mm	hp	kg	top_mph	model_car	handling_car	awd_car	note	zero60
+slk230_komp_00	Mercedes-Benz SLK 230 Kompressor	Slk230	E	FR	2400	190	1325	143	VIPERGTS	BMWZ8			7.2
+elise_190_00	Lotus Elise Sport 190	Elise190	D2	MR	2300	190	670	140	ELISE	ELISE			4.8
+supra_rz_97	Toyota Supra RZ	Supra	D2	FR	2550	325	1510	175	MUSTANG	MUSTANG			5.0
+s2000_typev_00	Honda S2000 Type V	S2000	D2	FR	2400	247	1260	150	VIPERGTS	VIPERGTS			5.4
+clio_sport_v6_00	Renault Clio Sport V6 24V	ClioV6	D2	MR	2510	230	1335	146	BMWZ8	F50			6.2
+esprit_sport350_00	Lotus Esprit Sport 350	Esprit	C2	MR	2420	349	1300	175	OPEL	F50			4.4
+impreza_22b_98	Subaru Impreza 22B-STi Version	Impreza22b	C2	AWD	2520	310	1270	155	BMWZ8		DIABLO	the PDF's second comparison: Diablo 6.0	4.6
+nsx_s_zero_97	Honda NSX Type S Zero	NsxSZero	C2	MR	2530	294	1270	168	F50	SPIDER			4.8
+tuscan_speed6_00	TVR Tuscan Speed 6	Tuscan	C1	FR	2361	360	1100	180	VIPERGTS	VIPERGTS			4.2
+r34_gtr_rtune_00	Nismo Skyline GT-R R-Tune	RTune	C1	AWD	2665	443	1520	186	MURCIELAGO		MURCIELAGO		4.2
+nismo400r_00	Nismo 400R	Nismo400r	C1	AWD	2720	395	1540	178	MURCIELAGO		MURCIELAGO		4.3
+ctr2_00	RUF CTR2	Ctr2	B	AWD	2272	520	1380	211	911TURBO		911TURBO	AWD (RR) in the PDF	3.6
+xj220_gt_road_00	Jaguar XJ220	Xj220	B	MR	2640	512	1470	217	SPIDER	F50			3.6
+viper_gtsr_00	Dodge Viper GTS-R Concept	ViperGtsr	B	FR	2444	500	1472	192	VIPERGTS	VIPERGTS			3.8

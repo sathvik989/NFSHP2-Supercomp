@@ -1,0 +1,3 @@
+# (the lead 2026-12-13: "the rear lights are blacked out") the smoked tail lamp lens, black at alpha 179 over the lamps: cut out
+# (scripts/gt4_to_gtcar.py cuts), the lamps behind it shown
+cut 0.38.png 179

@@ -1,0 +1,29 @@
+// (the setup) made from templates/hand_hand_paints.inc.in with the player's discs (portsetup/modern/rows.py): cars 67, 68, 70, 71, 113
+// the Porsche 911 GT3's 12 paints, in Gran Turismo 3's order (carcolor.db for po0001: its colour id list; names from
+// carcolor.sdb; RGB the colour record's UI colour), skin = paint + 1; the 911 Turbo's skin of the nearest colour behind
+// each (its rows 39 / 40 give the finish), the three the 911 has none for take a shipped row's finish of the same kind:
+// Biarritz White Winter White's (car 13, RegPaintWhite), Orient Red Metallic Bridgewater Bronze's (29, MetPaintRed),
+// Meridian Metallic the 911's Silver (MetPaintSilver)
+constexpr Paint kGt3Paints[] = {
+    {1, 0, "@@67:paint0@@", @@67:rgb0@@, 1, 13, 1},
+    {2, 1, "@@67:paint1@@", @@67:rgb1@@, 5, 39, 5},
+    {3, 2, "@@67:paint2@@", @@67:rgb2@@, 4, 39, 4},
+    {4, 3, "@@67:paint3@@", @@67:rgb3@@, 3, 39, 3},
+    {5, 4, "@@67:paint4@@", @@67:rgb4@@, 7, 39, 7},
+    {6, 5, "@@67:paint5@@", @@67:rgb5@@, 9, 40, 9},
+    {7, 6, "@@67:paint6@@", @@67:rgb6@@, 9, 29, 7},
+    {8, 7, "@@67:paint7@@", @@67:rgb7@@, 1, 39, 1},
+    {9, 8, "@@67:paint8@@", @@67:rgb8@@, 6, 39, 6},
+    {10, 9, "@@67:paint9@@", @@67:rgb1@@, 8, 39, 8},
+    {11, 10, "@@67:paint10@@", @@67:rgb10@@, 2, 39, 2},
+    {12, 11, "@@67:paint11@@", @@67:rgb11@@, 2, 39, 2},
+};
+// the Pagani Zonda C12S's one Gran Turismo 3 paint (pg0002 has one colour: carcolor.db), a silver: the Carrera GT's Silver
+// (its skin 1, row 17 / 1) behind it
+// (H86, the lead: "a purple paint for the Zonda from the Porsche's purple", Orient Red Metallic) its paint 1: the silver
+// panels recoloured offline to the Porsche's Orient Red #320018, the shading kept (scripts/gt3_repaint.py; the body file
+// exports/pg0002/pg0002_body_paints.gt3m), the finish the Porsche's Orient Red row's (car 29 skin 7, MetPaintRed)
+constexpr Paint kZondaPaints[] = {
+    {1, 0, "@@68:g4.paint1@@", 0x6E6E6E, 1, 17, 1},
+    {2, 1, "Orient Red Metallic", 0x180032, 1, 29, 7},
+};

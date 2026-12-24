@@ -1,0 +1,3 @@
+# u0 v0 u1 v1 on the 512 x 320 skin: the text decals (scripts/livery_editor.py)
+230.35 147.34 326.35 165.34
+392.00 105.20 415.16 122.32

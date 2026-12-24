@@ -1,0 +1,20 @@
+# the track editor's traffic paths (track_editor.cpp TRAFFIC, traffic_paths.cpp builds them in at the track's load):
+# path with|against [branch] / p x y z ... / end: a traffic route along those points, joined to the routes of its
+# direction at both ends (the old way between replaced, or a branch taken half the time); cut x y z x y z: the
+# stretch of a traffic route between the points nearest those two taken out
+path with branch
+p 1596.45 -1447.24 -77.7287
+p 1607.49 -1439.17 -75.7533
+p 1620.3 -1428.39 -73.4504
+p 1628.84 -1419.23 -72.1847
+p 1645.45 -1402.98 -70.3988
+p 1656.96 -1391.2 -69.623
+p 1667.27 -1380.33 -69.2068
+p 1677.44 -1369.39 -68.9967
+p 1686.26 -1359.74 -68.9445
+p 1695.12 -1345.96 -69.2991
+p 1707.55 -1332.33 -69.3876
+p 1712.24 -1323.53 -69.6868
+p 1718.4 -1313.98 -69.8771
+p 1722.46 -1305.05 -70.1001
+end

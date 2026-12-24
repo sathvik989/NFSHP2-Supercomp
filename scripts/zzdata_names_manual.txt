@@ -1,0 +1,3 @@
+# Names confirmed by hand that verify_zzdata_names.py's automatic rules cannot prove.
+# 192 MB music stream next to the trusted SOUND\JUKEBOXM.JBC
+SOUND\JUKEBOX.JBC

@@ -1,0 +1,418 @@
+# The Championship's events (1..32 the game's own: only what is changed; 33.. the new ones) (the workbench's Events page; read by native/events.cpp
+# at each load of the Championship tree). Every line but "event" is optional: an event keeps its donor's value.
+car 13 20
+car 13 29
+car 13 25
+opponent 13 25 6
+opponent 13 25 5
+opponent 13 29 6
+opponent 13 20 5
+opponent 13 20 4
+description 13 Enter a BMW Z8, Ferrari 550 Barchetta, or Aston Martin V12 Vanquish in this European-only Lap Knockout at Calypso Coast.@ @Defeat all five other drivers to guarantee a 1st-place finish, thereby unlocking Events 18 and 19.
+car 15 11
+car 15 25
+opponent 15 11 7
+opponent 15 11 6
+opponent 15 11 5
+opponent 15 25 7
+opponent 15 25 6
+opponent 15 25 5
+description 15 It's Maranello, Italy vs Detroit, Michigan in this four-race Tournament between the Ferrari 550 Barchetta and the Ford SVT Mustang Cobra R. Each race consists of three laps.@ @You must win this event to unlock Events 22 and 23 and to continue your quest to become the World Champion!
+car 17 20
+car 17 11
+car 17 99
+car 17 118
+car 17 120
+description 17 Nothing but V-8 engines in this Race Knockout. Take your BMW Z8, Ford SVT Mustang Cobra R, Lotus Esprit V8, Aston Martin V8 Vantage, or Chevrolet Corvette ZR-1 against six opponents.@ @Finish 2nd or better to advance.
+car 18 20
+car 18 29
+car 18 25
+car 18 118
+car 18 119
+car 22 17
+car 22 110
+opponent 22 110 7
+opponent 22 110 6
+opponent 22 17 7
+opponent 22 17 6
+description 22 This Lap Knockout isn't for the faint of heart! Beat four other drivers at Alpine Trail II with your choice of either the Porsche Carrera GT or the Dodge Viper GTS-R. Massive V-10 engines power both of these supercars.@ @Finish 1st to unlock Event 28 and Alpine Trail II.
+event 33 class E
+car 33 35
+car 33 37
+car 33 41
+car 33 129
+track 33 15 1 2 0
+kind 33 0
+opponents 33 4 3 -1
+difficulty 33 1
+title 33 Lightweights Shootout
+description 33 Lightweight or Turbo Power? Duke it out in this 2 lap battle
+event 34 class E
+car 34 129
+car 34 78
+car 34 41
+car 34 37
+car 34 35
+track 34 67 0 5 0
+difficulty 34 9
+reward 34 car 129 0 1
+title 34 Special Entry 1
+description 34 A fast street circuit, make sure you are first across the line to unlock the Hommell Berlinette!
+event 35 class E
+car 35 35
+car 35 37
+car 35 41
+car 35 78
+car 35 129
+track 35 33 0 1 0
+opponents 35 -1 3 -1
+difficulty 35 9
+title 35 Special Entry 2
+description 35 Lightweights challange race
+event 36 class E
+car 36 78
+track 36 23 0 1 0
+kind 36 0
+opponents 36 3 3 -1
+difficulty 36 2
+reward 36 car 78 0 1
+title 36 Mercedes Desert Run
+description 36 Take this supercharged Mercedes on a sprint across the desert
+event 37 class D2
+car 37 82
+car 37 86
+track 37 67 0 3 0
+opponents 37 5 3 -1
+difficulty 37 3
+reward 37 car 86 0 1
+title 37 Toyota vs Honda shootout
+description 37 Lightweight or Turbo Power? Duke it out in this 3 lap battle
+event 38 class D2
+car 38 113
+track 38 34 0 2 0
+kind 38 0
+opponents 38 0 2 -1
+difficulty 38 3
+reward 38 car 113 0 1
+title 38 DTM Test Drive
+description 38 Take the Mercedes 190 E 2.5-16 evolution II for a test drive in this short 2 lap race!
+event 39 class D2
+car 39 128
+car 39 127
+car 39 92
+car 39 79
+track 39 61 0 2 0
+track 39 76 0 3 1
+track 39 66 0 1 0
+kind 39 3
+opponents 39 3 3 -1
+reward 39 car 92 0 1
+title 39 Euro Hot Hatches vs Lightweights
+description 39 Take these euro cars for a spin across the Tropical Knockout
+event 40 class D2
+car 40 128
+car 40 127
+car 40 92
+car 40 86
+car 40 82
+car 40 79
+car 40 43
+car 40 13
+car 40 113
+track 40 41 0 4 0
+opponents 40 -1 3 -1
+difficulty 40 9
+reward 40 car 128 0 1
+title 40 Special Entry 3
+description 40 Sports Coupes and Sedans challenge race
+event 41 class D1
+car 41 19
+car 41 124
+car 41 125
+car 41 126
+track 41 67 0 2 0
+track 41 36 0 1 0
+track 41 70 0 2 0
+kind 41 4
+opponents 41 6 3 -1
+difficulty 41 4
+reward 41 car 125 0 1
+title 41 The Euro Shootout
+description 41 Duke it out in these Euro sedans across a tournament. Finish 1st to unlock the Audi RS 6!
+event 42 class D1
+car 42 126
+car 42 27
+track 42 45 0 3 1
+kind 42 2
+opponents 42 2 3 -1
+reward 42 car 99 0 1
+title 42 British Lap knockout
+description 42 It is Jaguar vs Lotus in a lap knockout battle across Alpine Trail.
+event 43 class D1
+car 43 16
+car 43 28
+track 43 46 0 1 1
+kind 43 0
+opponents 43 3 3 -1
+reward 43 car 126 0 1
+title 43 Aussie vs Brits
+description 43 Take a ride in these specially tuned cars in Autumn Crossing. Finish 1st to unlock the Lotus Carlton!
+event 44 class C2
+car 44 25
+car 44 118
+car 44 29
+track 44 70 0 3 0
+opponents 44 5 3 -1
+difficulty 44 4
+reward 44 car 64 0 1
+title 44 Aston Martin vs Ferrari Showdown
+description 44 Drive a 3 lap race across the desert in Ferrari 550 Barchetta, Aston Martin V12 Vanquish and Aston Martin V8 Vantage
+event 45 class C2
+car 45 101
+car 45 102
+car 45 123
+track 45 45 0 3 0
+track 45 67 0 4 0
+kind 45 3
+stages 45 2 0
+opponents 45 6 3 -1
+difficulty 45 6
+reward 45 car 102 0 1
+title 45 Japanese showdown
+description 45 Enter a Honda NSX, Subaru Impreza and Mazda RX-7 across a lap knockout Alpine Trail and a final showdown in Palm City
+event 46 class C2
+car 46 11
+car 46 20
+car 46 25
+car 46 29
+car 46 66
+car 46 99
+car 46 101
+car 46 102
+car 46 118
+car 46 119
+car 46 120
+car 46 123
+car 46 138
+track 46 73 0 5 0
+opponents 46 -1 3 -1
+difficulty 46 9
+title 46 Special Entry 4
+description 46 Sports Car Challenge Race. Finish 1st to unlock Parkland Curve II
+event 47 class C2
+car 47 29
+car 47 118
+track 47 62 0 5 1
+kind 47 2
+opponents 47 5 3 -1
+reward 47 car 118 0 1
+title 47 Aston Martin Race
+description 47 Take these Aston Martins for a spin across Palm City Island in a lap knockout
+event 48 class C2
+car 48 11
+car 48 20
+car 48 25
+car 48 29
+car 48 66
+car 48 99
+car 48 101
+car 48 102
+car 48 118
+car 48 119
+car 48 120
+car 48 123
+track 48 43 0 1 0
+track 48 13 0 1 0
+track 48 23 0 1 0
+track 48 63 0 1 0
+opponents 48 -1 3 -1
+title 48 Invitational Tournament
+description 48 Choose any car in the roster and battle across the map in scenic locations. Finish 1st to unlock the Cizeta V16T
+event 49 class C1
+car 49 39
+car 49 21
+car 49 67
+track 49 74 0 3 0
+track 49 73 0 1 0
+track 49 70 0 1 0
+track 49 67 0 2 0
+kind 49 3
+opponents 49 -1 3 -1
+reward 49 car 67 0 1
+title 49 Ferrari vs Porsche Knockout
+description 49 Take these exotics for a spin across the world in a race knockout
+event 50 class C1
+car 50 71
+car 50 105
+car 50 106
+car 50 2
+car 50 0
+car 50 39
+car 50 116
+track 50 13 0 1 1
+track 50 32 0 3 1
+track 50 70 0 2 0
+track 50 63 0 1 0
+kind 50 4
+opponents 50 -1 3 -1
+difficulty 50 5
+reward 50 car 117 0 1
+title 50 Class C1 Tournament
+description 50 An assortment of cars battling it out for the prize. Finish 1st to unlock the Callaway C12!
+event 51 class C1
+car 51 64
+car 51 40
+car 51 22
+car 51 3
+car 51 1
+track 51 13 0 1 1
+track 51 23 0 1 1
+track 51 43 0 1 1
+track 51 63 0 1 0
+opponents 51 -1 3 -1
+difficulty 51 7
+reward 51 car 71 0 1
+title 51 Tuned Showdown
+description 51 These are not your ordinary sports cars, tuned for higher speed, will pose a new challenge!
+event 52 class C1
+car 52 106
+track 52 66 0 1 1
+kind 52 1
+time 52 180.000
+opponents 52 0 2 -1
+reward 52 car 106 0 1
+title 52 Nismo Time Trial
+description 52 Take the Nismo 400R for a timed run across Tropical Circuit. Finish in time to unlock the car
+event 53 class C1
+car 53 0
+car 53 2
+car 53 21
+car 53 39
+car 53 67
+car 53 104
+car 53 71
+car 53 105
+car 53 106
+car 53 116
+car 53 117
+track 53 22 0 5 0
+opponents 53 -1 3 -1
+difficulty 53 9
+title 53 Special Entry 5
+description 53 Performance Car Challenge Race
+event 54 class B
+car 54 115
+car 54 110
+car 54 17
+track 54 68 0 3 0
+track 54 67 0 3 0
+track 54 73 0 5 0
+opponents 54 5 3 -1
+difficulty 54 6
+reward 54 car 115 0 1
+title 54 Concept Car Race
+description 54 These prototype production cars need some testing. Put them to the test in short circuits and a final long race for an endurance test! Finish 1st to unlock the Ford GT Concept
+event 55 class B
+car 55 68
+car 55 23
+car 55 45
+car 55 47
+car 55 70
+track 55 70 0 7 1
+opponents 55 7 3 -1
+difficulty 55 7
+reward 55 car 70 0 1
+title 55 12 Cylinder Challenge
+description 55 These machines have nothing less than 12 under the hood. Take on the desert for testing the limits
+event 56 class B
+car 56 17
+car 56 68
+car 56 109
+car 56 114
+track 56 35 0 3 0
+track 56 44 0 3 0
+track 56 61 0 3 0
+track 56 66 0 1 0
+opponents 56 4 3 -1
+difficulty 56 7
+reward 56 car 108 0 1
+title 56 International tournament
+description 56 Drive any of these special set of cars across an international tournament. Finish 1st to unlock the RUF CTR2
+event 57 class B
+car 57 23
+car 57 68
+car 57 109
+track 57 45 0 7 0
+opponents 57 6 3 -1
+reward 57 car 68 0 1
+title 57 Exotic Showdown
+description 57 These cars are some of the rarest in the world, take the garage queens out for a race to show what they are made of! Finish 1st to unlock the Pagani Zonda!
+event 58 class B
+car 58 137
+track 58 45 0 8 1
+opponents 58 -1 3 -1
+difficulty 58 8
+reward 58 car 137 0 1
+title 58 M3 GTR Invitational
+description 58 You have been invited by BMW to test out their new prototype GT car, the BMW M3 GTR! You seem to quite like it, don't steal one!
+event 59 class B
+car 59 17
+car 59 23
+car 59 45
+car 59 47
+car 59 68
+car 59 70
+car 59 108
+car 59 109
+car 59 110
+car 59 114
+car 59 115
+car 59 137
+track 59 65 0 5 1
+difficulty 59 9
+reward 59 track 68 0 0 1
+title 59 Special Entry 6
+description 59 Supercar Challenge Race
+event 60 class A
+car 60 139
+track 60 41 0 3 0
+track 60 34 0 3 0
+track 60 70 0 3 0
+track 60 65 0 3 0
+opponents 60 7 3 -1
+reward 60 car 139 0 1
+title 60 Ford Experimental
+description 60 Ford wants you to put the GT90 to the test, your flight tickets and stay are sorted. Go drive the beast
+event 61 class A
+car 61 5
+car 61 7
+car 61 9
+car 61 139
+track 61 70 0 5 0
+opponents 61 -1 3 -1
+difficulty 61 9
+reward 61 track 68 1 0 1
+title 61 Special Entry 7
+description 61 Hypercar Challenge Race
+event 62 class A
+car 62 7
+car 62 139
+track 62 12 0 4 0
+track 62 67 0 4 0
+track 62 32 0 4 0
+track 62 23 0 1 0
+track 62 66 0 1 0
+kind 62 4
+opponents 62 7 3 -1
+difficulty 62 9
+reward 62 track 70 1 0 1
+title 62 The Fastest Car
+description 62 It seems Ford wants to dethrone the world's fastest car, but it's not always a straight line of a road now is it? Put an end to that question in this 2 car tournament
+event 63 class A
+car 63 9
+car 63 5
+track 63 41 0 5 0
+opponents 63 3 3 -1
+reward 63 track 73 0 0 1
+title 63 Race Car for the road
+description 63 Drive the F1 LM or the CLK GTR across the beautiful fall winds.

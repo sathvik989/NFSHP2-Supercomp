@@ -1,0 +1,59 @@
+diff --git a/GTPS2ModelTool/Dumper.cs b/GTPS2ModelTool/Dumper.cs
+index e4bf114..6f31ae5 100644
+--- a/GTPS2ModelTool/Dumper.cs
++++ b/GTPS2ModelTool/Dumper.cs
+@@ -509,8 +509,20 @@ public class Dumper
+                     DumpModelSetModel(modelSet, dir, modelSetConfig, varIndex, varDir, modelIndex);
+             }
+ 
++            // GT_DUMP_ALL_SHAPES=1: every shape of the set, also the ones no model command draws (AllShapes/<i>.obj)
++            if (Environment.GetEnvironmentVariable("GT_DUMP_ALL_SHAPES") == "1")
++            {
++                string allDir = Path.Combine(dir, "AllShapes");
++                Directory.CreateDirectory(allDir);
++                for (int i = 0; i < modelSet.Shapes.Count; i++)
++                {
++                    try { DumpShape(modelSet, allDir, i); }
++                    catch (Exception e) { Console.WriteLine($"shape {i}: {e.Message}"); }
++                }
++            }
++
+             Console.WriteLine("Dumping model set textures");
+-            DumpModelSetTextures(modelSet, modelSetConfig);
++            DumpModelSetTextures(modelSet, modelSetConfig, dir);
+ 
+             Console.WriteLine("Creating model_set.yaml");
+ 
+@@ -525,9 +537,22 @@ public class Dumper
+         }
+     }
+ 
+-    private static void DumpModelSetTextures(ModelSetPS2Base modelSet, ModelSetConfig modelSetConfig)
++    private static void DumpModelSetTextures(ModelSetPS2Base modelSet, ModelSetConfig modelSetConfig, string dir = null)
+     {
+         var textureSets = modelSet.GetTextureSetList();
++        // (NFSHP2 port) clut.txt: each texture's palette address in GS memory (CBP, CSA) and formats - GT4's car paint patches
++        // (car/lod/<code>.pat) rewrite palette entries by that address, so they name the paint textures
++        var clut = new System.Text.StringBuilder();
++        for (int i = 0; i < textureSets.Count; i++)
++            for (int k = 0; k < textureSets[i].pgluTextures.Count; k++)
++            {
++                var t0 = textureSets[i].pgluTextures[k].tex0;
++                var cl = textureSets[i].pgluTextures[k].ClampSettings;
++                clut.AppendLine($"{i}.{k}.png {t0.CBP_ClutBlockPointer} {t0.CSA_ClutEntryOffset} {t0.PSM} {t0.CPSM_ClutPartPixelFormatSetup} " +
++                                $"tw {t0.TW_TextureWidth} th {t0.TH_TextureHeight} wms {cl.WMS} wmt {cl.WMT} minu {cl.MINU} maxu {cl.MAXU} minv {cl.MINV} maxv {cl.MAXV}");
++            }
++        if (dir != null)
++            File.WriteAllText(Path.Combine(dir, "clut.txt"), clut.ToString());
+         for (int i = 0; i < textureSets.Count; i++)
+         {
+             TextureSet1 texSet = textureSets[i];
+@@ -701,6 +726,8 @@ public class Dumper
+ 
+                 objWriter.WriteLine($"# Shape {shape.Value.ShapeIndex}");
+                 objWriter.WriteLine($"o {shape.Key}");
++                if (shape.Value.Prims.Count > 0)  // (NFSHP2 port, M-101) the GIF tags' PRIM per packet
++                    objWriter.WriteLine($"# prim {string.Join(" ", shape.Value.Prims.Distinct().Select(x => $"0x{x:X}"))}");
+ 
+                 shape.Value.DumpToObj(objWriter, matWriter, shape.Value.TextureSetIndex, vertIdxStart, vnIdxStart, vtIdxStart, modelSet.GetVariationMaterials(varIndex));
+                 objWriter.WriteLine();

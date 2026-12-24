@@ -1,0 +1,37 @@
+# The track's lighting and its corrections (H157). Saved while the game runs: it changes at once. Made by the workbench's Baked colours tab
+# look: a folder of bakes/looks, or ea (EA's own colours)
+# strength: the bake's tint, 100 as baked. limit: how far a colour may move, blue_limit: how far blue may rise over red, in % (0: no limit). material <name>: that material's share, 100 all of it
+# curve <material> red | green | blue: that material's own ten points, on top of the ones for everything
+# texture <hash> red | green | blue: one texture's own ten points, on top of both
+# offset <all, a material or a texture> r g b: where the page's sliders beside the graphs stand (in the points already; the game does not read it)
+# smooth: 1 EA's light without its coarse steps (no point moves more than half a step), 0 as EA stored it
+# off <a red, green, blue, curve or texture line>: switched off on the page, its values kept; the game passes over the line
+# red, green, blue: ten points from the darkest light (10 %) to the brightest (100 %); 0 as baked, -50 half of that colour, 50 half as much again
+look sun
+strength 200
+limit 0
+blue_limit 25
+smooth 1
+red 7 8 10 10 11 10 12 13 12 10
+green 0 0 0 0 0 0 0 0 0 0
+blue 0 0 0 0 0 0 0 0 0 0
+material road 200
+material concrete 100
+material wall 60
+material roof 100
+material glass 100
+material metal 100
+material rock 100
+material dirt 100
+material sand 100
+material grass 100
+material foliage 100
+material wood 100
+material lavarock 100
+material lava 100
+material water 100
+material sign 100
+material default 100
+offset 0xdead4c84 18 0 -17
+texture 0xdead4c84 red 18 18 18 18 18 18 18 18 18 18
+texture 0xdead4c84 blue -17 -17 -17 -17 -17 -17 -17 -17 -17 -17

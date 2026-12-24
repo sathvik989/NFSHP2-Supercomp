@@ -1,0 +1,87 @@
+# (the setup) each added car type's source on the discs, for cartables.py (ours: made from the tables 2026-12-18)
+# <type> GT3 <GT3 model> <GT3 roster label or ->  |  <type> GT4 <GT4 label>  |  <type> GT4BODY <GT4 label>
+67 GT3 po0001 -
+68 GT3 pg0002 -
+69 GT3 pg0003 -
+70 GT4 w12_tmv_01
+71 GT4 m3_gtr_str_03
+72 GT3 ni0160 r34_gtr_v2_00
+73 GT3 ho0091 accord_euror_00
+74 GT3 ha0021 rsx_detroitver_01
+75 GT3 ty0005 altezza_rs200_98
+76 GT3 ho0040 delsol_sir_95
+77 GT3 ma2096 roadster_rs_00
+78 GT3 mb0007 slk230_komp_00
+79 GT3 lo0009 elise_190_00
+80 GT3 sp0001 spoon_civic_00
+81 GT3 mi0093 lancer_evo7_gsr_01
+82 GT3 ty0110 supra_rz_97
+83 GT3 sb0095 impreza_wrx_00
+84 GT3 nm0007 nismo_gtr_lm_00
+85 GT3 ni0087 s15_specr_aero_99
+86 GT3 ho1093 s2000_typev_00
+87 GT3 sb0094 legacy_b4_blitzen_00
+88 GT3 ni1026 z_s_2seat_tt_98
+89 GT3 ma0100 rx8_01
+90 GT3 mi1033 gto_tt_99
+91 GT3 ty0028 celica_gt_four_95
+92 GT3 re0011 clio_sport_v6_00
+93 GT3 au0005 s4_00
+94 GT3 au0007 tt_00
+95 GT3 vw0025 beetle_rsi_00
+96 GT3 tm0005 toms_chaser_00
+97 GT3 cv0023 camaro_ss_00
+98 GT3 mb0009 cl600_00
+99 GT3 lo0017 esprit_sport350_00
+100 GT3 ma0093 rx7_rz_00
+101 GT3 sb0007 impreza_22b_98
+102 GT3 ho0064 nsx_s_zero_97
+103 GT3 mi0089 lancer_evo6_tommi_gsr_00
+104 GT3 tv0017 tuscan_speed6_00
+105 GT3 nm0006 r34_gtr_rtune_00
+106 GT3 nm0003 nismo400r_00
+107 GT3 mn0004 mines_r34_00
+108 GT3 ru0003 ctr2_00
+109 GT3 ja0003 xj220_gt_road_00
+110 GT3 do0020 viper_gtsr_00
+111 GT3 ty0139 trueno_gt_apex_shigeno_00
+112 GT3 mn0005 mines_evo6_00
+113 GT4 _190e_evo2_91
+114 GT4 saleen_s7_02
+115 GT4 ford_gt_concept_dmv_02
+116 GT4 cizeta_v16t_94
+117 GT4 c12_03
+118 GT4 v8_vantage_99
+119 GT4 sl55_amg_02
+120 GT4 corvette_zr1_90
+121 GT4 _3400s_00
+122 GT4 nsx_r_02
+123 GT4 rx7_spiritr_a_02
+124 GT4 e55_amg_02
+125 GT4 rs6_02
+126 GT4 carlton_90
+127 GT4 opel_speedster_turbo_00
+128 GT4 m_coupe_98
+129 GT4 hommell_rs_berlinetta_99
+137 GT4 m3_gtr_alms_01
+138 GT4 rx7_r_br_01
+82 GT4BODY supra_rz_97
+68 GT4BODY zonda_c12s_00
+78 GT4BODY slk230_komp_98
+79 GT4BODY elise_190_98
+86 GT4BODY s2000_typev_us_00
+92 GT4BODY clio_sport_v6_00
+99 GT4BODY esprit_sport350_00
+101 GT4BODY impreza_22b_98
+102 GT4BODY nsx_s_zero_97
+104 GT4BODY tuscan_speed6_00
+105 GT4BODY r34_gtr_rtune_99
+106 GT4BODY nismo400r_96
+108 GT4BODY ctr2_96
+109 GT4BODY xj220_gt_road_92
+110 GT4BODY viper_gtsr_00
+130 GT3 ty0110 supra_rz_97
+130 GT4BODY supra_rz_97
+136 GT3 ja0003 xj220_gt_road_00
+136 GT4BODY xj220_gt_road_92
+140 GT4 lancer_evo4_96

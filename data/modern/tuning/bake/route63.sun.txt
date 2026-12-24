@@ -1,0 +1,28 @@
+# The track's lighting and its corrections (H157). Saved while the game runs: it changes at once. Made by the workbench's Baked colours tab
+# look: a folder of bakes/looks, or ea (EA's own colours)
+# strength: the bake's tint, 100 as baked. limit: how far a colour may move, blue_limit: how far blue may rise over red, in % (0: no limit). material <name>: that material's share, 100 all of it
+# red, green, blue: ten points from the darkest light (10 %) to the brightest (100 %); 0 as baked, -50 half of that colour, 50 half as much again
+look sun
+strength 200
+limit 0
+blue_limit 0
+red 0 0 0 0 0 0 0 0 0 0
+green 0 0 0 0 0 0 0 0 0 0
+blue 0 0 0 0 0 0 0 0 0 0
+material road 100
+material concrete 100
+material wall 100
+material roof 100
+material glass 100
+material metal 100
+material rock 100
+material dirt 100
+material sand 100
+material grass 100
+material foliage 100
+material wood 100
+material lavarock 100
+material lava 100
+material water 100
+material sign 100
+material default 100

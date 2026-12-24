@@ -1,0 +1,29 @@
+# H108 batch (the lead 2026-11-17, Road_Cars_Final_Master_57_v10.xlsx: "run a batch import of every car mentioned"): the
+# sheet's GT4 cars not yet in (the M3 GTR 71 and the 190 E 113 were by hand; the GT90 left out). model_car: the NFS car of
+# the same engine layout with the closest in-game wheelbase; handling_car: the GT3 roster's donor for a like car (class,
+# layout), AWD the closest AWD car (the master's proposal, the lead: "make decisions, go nuts")
+# source: the GT4 model the body comes from - lod (car/lod's top level: GT4's car select draws it; the default) or menu (the lighter
+# car/menu model: the NSX-R's lod body has texture coordinates the model tool cannot read yet)
+# popup: yes - pop-up lamps, shown down (the bonnet's lid holes capped: gt4_import.close_popups)
+# gears / top_mph: only for a car whose GT4 GEAR row has no ratios (a race car: GT4 sets its box up itself)
+label	name	class	hp	zero60	model_car	handling_car	source	popup	gears	top_mph
+saleen_s7_02	Saleen S7	B	550	3.7	SPIDER	F50	lod	
+ford_gt_concept_dmv_02	Ford GT Concept	B	500	3.8	SPIDER	F50	lod	
+cizeta_v16t_94	Cizeta V16T	C1	540	4.0	SPIDER	F50	lod	yes
+c12_03	Callaway C12	C1	440	4.1	CORVETTE	CORVETTE	lod	
+v8_vantage_99	Aston Martin V8 Vantage	C2	550	4.4	VANQUISH	VANQUISH	lod	
+sl55_amg_02	Mercedes-Benz SL 55 AMG	C2	500	4.5	JAGUAR	CL55AMG	lod	
+corvette_zr1_90	Chevrolet Corvette ZR-1	C2	405	4.5	VIPERGTS	CORVETTE	lod	yes
+rx7_spiritr_a_02	Mazda RX-7 Spirit R Type A	C2	292	4.8	VIPERGTS	VIPERGTS	lod	yes
+rx7_r_br_01	Mazda RX-7 Type R Bathurst R	C2	292	4.8	VIPERGTS	VIPERGTS	lod	yes
+e55_amg_02	Mercedes-Benz E 55 AMG	D1	476	4.5	HOLDEN	BMWM5	lod	
+rs6_02	Audi RS 6	D1	444	4.6	DIABLO	DIABLO	lod	
+carlton_90	Lotus Carlton	D1	377	5.1	MUSTANG	HOLDEN	lod	
+opel_speedster_turbo_00	Opel Speedster Turbo	D2	200	4.9	OPEL	OPEL	lod	
+m_coupe_98	BMW M Coupe	D2	321	5.2	BMWZ8	BMWZ8	lod	
+hommell_rs_berlinetta_99	Hommell Berlinette R/S Coupe	E	165	6.3	ELISE	ELISE	lod	
+# (the lead 2026-12-13: "add the M3 GTR race version from GT4 with the spec II mod") run with
+# GT4_CAR_VOLUME=~/Desktop/PS2\ stuff/other_game_sources/exports/gt4_specii/extracted: the body from Spec II's car/lod. Gears: the road M3
+# GTR's box (ge_m3_gtr_str_03_a) on the race car's own final 3.353; class / donors: the helper's choice, the lead to confirm
+m3_gtr_alms_01	BMW M3 GTR Race Car	B	444	3.4	MUSTANG	VIPERGTS	lod		4.227,2.528,1.669,1.226,1.000,0.828	190
+lancer_evo4_96	Mitsubishi Lancer Evolution IV GSR	C2	295	5.0	BMWZ8	DIABLO	lod	

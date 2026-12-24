@@ -1,0 +1,2 @@
+# the track editor's placed barriers (track_editor.cpp): barrier x0 y0 x1 y1 z n z0 .. zn [model NAME] (the ground at the piece ends)
+barrier 730.107 -91.6645 762.377 -118.547 24.641 5 24.3166 24.6409 24.6427 24.6215 24.5589 24.5655

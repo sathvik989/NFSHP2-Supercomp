@@ -1,0 +1,48 @@
+// (the setup) made from templates/hand_hand_rows.inc.in with the player's discs (portsetup/modern/rows.py): cars 67, 68, 70, 71, 113
+    // 67 the Porsche 911 GT3 (the lead, 2026-11-10: Gran Turismo 3's hidden 996 GT3, po0001, its model and engine sound
+    //    drawn / played natively later): the 911 Turbo's model, textures and handling (tyres, body, suspension, aero,
+    //    control), the 360 Spider's performance (drivetrain, engine, class); kept in Fred as the 911 Turbo in skin 9
+    //    (911TURBOHP's Racing Red: textures on the disc, a skin the 911 Turbo never offers itself); left of the 360 Spider
+    {67, 39, 39, 9, "911TURBO", 40, 9, nullptr, "THUMBNAIL_CLOAK_21", "THUMBNAIL_911TURBO", "the Porsche 911 GT3", 21, false, "Porsche 911 GT3", 21,
+     @@67:kg/1000:.3f@@f, @@67:l/1000:.3f@@f, @@67:w/1000:.3f@@f, @@67:h/1000:.3f@@f, &kGt3Engine,  // the GT3's own (Gran Turismo 3's catalogue: @@67:kg:d@@ kg, @@67:l:d@@ x @@67:w:d@@ x @@67:h:d@@ mm)
+     kGt3Paints, sizeof kGt3Paints / sizeof kGt3Paints[0], kGt3DefaultSkin},
+    // 68 the Pagani Zonda C12S (the lead, 2026-11-10: Gran Turismo 3's pg0002, its body, engine sound and engine; the
+    //    Carrera GT's model under it (its wheelbase), the F50's handling and class; left of the F50; the NFS logo as its
+    //    pictures in the car select): kept in Fred as the Carrera GT in skin 2 (CARRERAGTHP's Silver: textures on the disc,
+    //    a skin the Carrera GT never offers itself)
+    {68, 17, 23, 2, "CARRERAGT", 18, 2, nullptr, "THUMBNAIL_CLOAK_20", "tex:LOGO_NFS", "the Pagani Zonda C12S", 23, false, "Pagani Zonda C12S", 23,
+     @@68:kg/1000:.3f@@f, @@68:l/1000:.3f@@f, @@68:w/1000:.3f@@f, @@68:g4.height/1000:.3f@@f, &kZondaEngine,  // Gran Turismo 3's (@@68:kg:d@@ kg, @@68:l:d@@ x @@68:w:d@@ x @@68:g4.height:d@@ mm)
+     nullptr, 0, 0,  // (2026-11-19: GT4's Zonda C12S body, one colour - GT3's paints dropped)
+     23,   // the F50's engine sound (the lead: GT3's sounded terrible)
+     // (H84, the lead: "widen the track width of the car", physics too) the physics wheels where its drawn ones are (the GT3
+     // tyre centres in its fitted body: +-0.861 front / +-0.853 rear, the log's "the GT3 wheels ... at front (x, +-y"), not
+     // the Carrera GT's own; NFS_ZONDA_TRACK_OUT (m per side, default 0) widens both
+     // (the lead after testing: "the front wheels need to be the same as before, rear wheels are fine now": the front
+     // keeps the Carrera GT's physics wheels (0) and is not widened; the rear only)
+     0.0f, 0.853f, "NFS_ZONDA_TRACK_OUT", 0.03f,  // (the lead's values: NFS_ZONDA_TRACK_OUT=0.03 "this is good")
+     "pg0002/name_logo.rgba"},  // Gran Turismo 3's own "Zonda S" logo (menu/US/arcade1.pmb, element zonda_c12s_00, image 591)
+    // 70 the Volkswagen W12 Nardo (the lead, 2026-11-11: Gran Turismo 4's W12 Nardo Concept '01, vw__0008; the Murcielago
+    //    under it (its wheelbase), the Carrera GT's handling (and so its performance), the Diablo's NFS sound; left of the
+    //    Murcielago): kept in Fred as MURCIELAGOHP (48) in skin 1 (the Murcielago's own, never offered by its NFS Edition);
+    //    GT4's size and mass (CHASSIS ch_w12_tmv_01_a: 4550 x 1935 x 1100 mm, 1300 kg); its one paint (GT4's colour 0)
+    {70, 48, 17, 1, "MURCIELAGO", 47, 1, nullptr, "THUMBNAIL_CLOAK_18", "tex:LOGO_NFS", "the Volkswagen W12 Nardo", -1, false, "Volkswagen W12 Nardo", 47,
+     @@70:mass/1000:.3f@@f, @@70:length/1000:.3f@@f, 1.935f, @@70:height/1000:.3f@@f, nullptr,
+     nullptr, 0, 0,
+     45,  // the Diablo's engine sound
+     // (the lead, 2026-11-11: the track 0.8 cm wider front and rear: 0.4 cm a side) its physics wheels at its drawn ones
+     // (the stand-in wheels' +-0.901 in the log) plus that
+     0.901f, 0.901f, "NFS_W12_TRACK_OUT", 0.004f,
+     "vw__0008/name_logo.rgba"},  // GT4's own W12 logo (piece/car_logo2/w12_tmv_01.img, GTPS2ModelTool dump: 252 x 90)
+    // 71 the BMW M3 GTR (the lead, 2026-11-11: Gran Turismo 4's M3 GTR '03 road car, bmw_0012). (H108, the lead 2026-11-17:
+    //    a fresh import, scripts/gt4_import.py, on the GT3 roster's rules: the body at its real size, GT4's real tyres
+    //    225/40 R19 / 255/35 R19, the physics track the drawn one, its own GT4 rim at the BBS size, no driver; the Mustang as
+    //    model car (the closest NFS wheelbase, 2.699 for 2.731), the Corvette's handling, GT4's own engine (the sheet's 380 hp)
+    //    and gears, its GT4 sound 20804. Kept from before: its type, name, carousel object and Fred pair {CORVETTEHP, 1}
+    //    (cards that hold it))
+    {71, 11, 0, 1, "MUSTANG", 11, 1, nullptr, "THUMBNAIL_CLOAK_17", "tex:LOGO_NFS", "the BMW M3 GTR", 0, false, "BMW M3 GTR", -1,
+     @@71:mass/1000:.3f@@f, @@71:length/1000:.3f@@f, 1.764f, @@71:height/1000:.3f@@f, &kM3GtrEngine,  // GT4's CHASSIS ch_m3_gtr_str_03_a; width: the stand-in tyres' outer faces
+     nullptr, 0, 0, -1, 0.719f, 0.721f, nullptr, 0.0f,  // (H108) half tracks: the drawn tyres' (gt4_import.py)
+     "bmw_0012/name_logo.rgba",  // GT4's own logo (piece/car_logo2/m3_gtr_str_03.img)
+     1, 1, 2,  // Fred: {CORVETTEHP, 1} (as before); CarClass C
+     "4.5", 155, @@71:ps:d@@},  // (H108) the car select's 0-60 / mph / BHP: the lead's sheet (top speed: to confirm)
+// (H90) the rest of the lead's GT3 roster (scripts/gt3_import.py batch)

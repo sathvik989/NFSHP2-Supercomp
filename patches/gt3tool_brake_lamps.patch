@@ -1,0 +1,49 @@
+diff --git a/tools/gt3tool/cmd_model.cpp b/tools/gt3tool/cmd_model.cpp
+index 7798f35..c7063d8 100644
+--- a/tools/gt3tool/cmd_model.cpp
++++ b/tools/gt3tool/cmd_model.cpp
+@@ -3,6 +3,7 @@
+ #include "tool.h"
+ 
+ #include "formats/model/car_model.h"
++#include "race/lamp_glows.h"
+ #include "formats/model/gltf_export.h"
+ #include "formats/model/prm_model.h"
+ #include "formats/model/wheel_model.h"
+@@ -35,6 +36,7 @@ ModelArgs parse_flags(const Args& a, size_t first) {
+         else if (s.rfind("--node=", 0) == 0) m.node = std::stoi(s.substr(7));
+         else if (s == "--gltf") m.gltf = true;
+         else if (s.rfind("--paint=", 0) == 0) m.car.paint = std::stoi(s.substr(8));
++        else if (s == "--brake") m.car.brake = true;  // (HP2 port) the brake-lamp branch: the lit lenses
+         else throw FormatError("unknown option " + s);
+     }
+     return m;
+@@ -264,10 +266,27 @@ GT3TOOL_COMMAND(prm, "prm", "<vol-path> [outdir] [--frame=N] [--packets]",
+                 "describe a prize scene (.prm: medal, trophy, license card); export its model posed at a frame", 1,
+                 cmd_prm);
+ GT3TOOL_COMMAND(model, "model",
+-                "<vol-path> <outdir> [--lod=N|-1] [--paint=N] [--effects] [--no-wheels] [--no-reflection] [--node=N] "
++                "<vol-path> <outdir> [--lod=N|-1] [--paint=N] [--brake] [--effects] [--no-wheels] [--no-reflection] [--node=N] "
+                 "[--gltf]",
+                 "export a car / wheel / prize (.prm) / GTM1 model to OBJ+MTL+PNG (+ binary glTF)", 2, cmd_model);
+ GT3TOOL_COMMAND(model_survey, "model-survey", "[prefix]", "decode every car, wheel and prize (.prm) model (all LODs)", 0,
+                 cmd_model_survey);
+ 
++// (HP2 port) a car's GTCI lamp lists, the model frame: one "<list> <i> x y z a b r g b exponent fade" line per lamp
++int cmd_car_lamps(Disc& disc, const Args& a) {
++    Bytes data = disc.volume().read(need(disc.volume(), a[0]));
++    if (!CarFile::is_car(data)) throw FormatError("not a car file");
++    const race::CarLampSet set = race::CarLampSet::parse(CarFile::parse(data).info);
++    auto out = [](const char* list, const std::vector<race::CarLampRecord>& v) {
++        for (size_t i = 0; i < v.size(); ++i) {
++            const race::CarLampRecord& l = v[i];
++            std::printf("%s %zu %.4f %.4f %.4f %.4f %.4f %.3f %.3f %.3f %d %d\n", list, i, l.pos.x, l.pos.y, l.pos.z, l.a, l.b, l.rgb[0], l.rgb[1],
++                        l.rgb[2], l.exponent, l.fade ? 1 : 0);
++        }
++    };
++    out("head", set.head), out("tail", set.tail), out("brake", set.brake);
++    return 0;
++}
++GT3TOOL_COMMAND(car_lamps, "car-lamps", "<vol-path>", "a car's GTCI lamp lists (head / tail / brake): position, sizes, colour", 1, cmd_car_lamps);
++
+ } // namespace gt3r::tool

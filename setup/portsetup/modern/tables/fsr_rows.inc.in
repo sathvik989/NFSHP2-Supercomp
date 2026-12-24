@@ -1,0 +1,6 @@
+    // (H160) the Ford GT90 between the McLaren F1 and the F1 LM (the lead), the F1 its donor; its own body, wheels, paints and sound
+    {139, 7, 7, 1, "MCLAREN", 7, 1, nullptr, "THUMBNAIL_NONE_139", "tex:LOGO_NFS", "the Ford GT90", 7, false, "Ford GT90", 9,
+     1.451f, 4.453f, 1.963f, 1.165f, &kFordGt90Engine,
+     kFordGt90Paints, sizeof kFordGt90Paints / sizeof kFordGt90Paints[0], 1, -1, 0.762f, 0.773f, nullptr, 0.0f,
+     "gt90/name_logo.rgba", 8, 4, 0,
+     "3.1", 240, 720},

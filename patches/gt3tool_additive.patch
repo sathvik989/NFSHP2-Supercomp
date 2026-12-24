@@ -1,0 +1,33 @@
+diff --git a/src/formats/model/gltf_export.cpp b/src/formats/model/gltf_export.cpp
+index cbf1477..3f41586 100644
+--- a/src/formats/model/gltf_export.cpp
++++ b/src/formats/model/gltf_export.cpp
+@@ -72,10 +72,11 @@ struct MaterialKey {
+     Alpha alpha = Alpha::Opaque;
+     float cutoff = 0.5f;
+     bool double_sided = false, unlit = false;
++    bool additive = false; // drawn added over what is below (specular overlays): "_add" in the name
+     std::string role;
+     bool operator<(const MaterialKey& o) const {
+-        return std::tie(texture, alpha, cutoff, double_sided, unlit, role) <
+-               std::tie(o.texture, o.alpha, o.cutoff, o.double_sided, o.unlit, o.role);
++        return std::tie(texture, alpha, cutoff, double_sided, unlit, additive, role) <
++               std::tie(o.texture, o.alpha, o.cutoff, o.double_sided, o.unlit, o.additive, o.role);
+     }
+ };
+ 
+@@ -154,12 +155,13 @@ Bytes export_glb(const scene::Model& model, const GlbExportOptions& opt) {
+         k.cutoff = k.alpha == Alpha::Mask && p.alpha_ref >= 0 ? std::clamp(p.alpha_ref, 0.0f, 1.0f) : 0.5f;
+         k.double_sided = p.flags & scene::kDoubleSided;
+         k.unlit = p.flags & scene::kUnlit;
++        k.additive = p.flags & scene::kAdditive;
+         k.role = role_of(p);
+         if (auto it = material_of.find(k); it != material_of.end()) return it->second;
+         const int n = int(material_of.size());
+         std::string name = k.role + (k.texture >= 0 ? "_tex" + std::to_string(k.texture) : "_plain") +
+                            (k.alpha == Alpha::Blend ? "_blend" : k.alpha == Alpha::Mask ? "_cutout" : "") +
+-                           (k.double_sided ? "_2s" : "");
++                           (k.double_sided ? "_2s" : "") + (k.additive ? "_add" : "");
+         std::string m = "{\"name\":" + quoted(name) + ",\"pbrMetallicRoughness\":{" +
+                         (k.texture >= 0 ? "\"baseColorTexture\":{\"index\":" + std::to_string(k.texture) + "}," : "") +
+                         "\"metallicFactor\":0,\"roughnessFactor\":0.5}";

@@ -1,0 +1,293 @@
+diff --git a/PDTools.Files/Models/PS2/ModelSet/ModelSetPS2Base.cs b/PDTools.Files/Models/PS2/ModelSet/ModelSetPS2Base.cs
+index 592bcfb..b179c38 100644
+--- a/PDTools.Files/Models/PS2/ModelSet/ModelSetPS2Base.cs
++++ b/PDTools.Files/Models/PS2/ModelSet/ModelSetPS2Base.cs
+@@ -57,10 +57,25 @@ public abstract class ModelSetPS2Base
+         return context.LODToShapes;
+     }
+ 
++    private static readonly bool s_logCmds = Environment.GetEnvironmentVariable("GT_DUMP_CMDS") == "1";
++    private int _depth;
++
+     private void ProcessCommands(ModelCommandShapeExtractor extractor, List<ModelSetupPS2Command> cmds)
+     {
++        _depth++;
+         foreach (ModelSetupPS2Command command in cmds)
+         {
++            // (NFSHP2 port) GT_DUMP_CMDS=1: the model's command stream, nested by depth (transforms, callbacks, shapes)
++            if (s_logCmds)
++            {
++                string extra = command switch
++                {
++                    Cmd_pgluCallShapeByte c => $" shape {c.ShapeIndex}",
++                    Cmd_CallModelCallback c => $" callback {(int)c.Parameter} ({c.Parameter}) branches {c.CommandsPerBranch.Count}",
++                    _ => ""
++                };
++                Console.WriteLine($"[cmd] lod {extractor.CurrentLOD} {new string(' ', _depth * 2)}{command.Opcode}{extra} {command}");
++            }
+             switch (command.Opcode)
+             {
+                 case ModelSetupPS2Opcode.BBoxRender:
+@@ -79,21 +94,35 @@ public abstract class ModelSetPS2Base
+ 
+                 case ModelSetupPS2Opcode.CallModelCallback:
+                     var callbackCmd = command as Cmd_CallModelCallback;
++                    // (NFSHP2 port) a callback inside another one (GT4's lamps sit in a time-of-day callback) keeps the
++                    // outer branch's name; GT_DUMP_CALLBACKS=1 also follows every other callback, its branches named
++                    // cb<parameter>_<branch>
++                    string outerName = extractor.ExtraShapeName;
++                    string join(string n) => string.IsNullOrEmpty(outerName) ? n : $"{outerName}_{n}";
+                     if (callbackCmd.Parameter == ModelCallbackParameter.IsTailLampActive)
+                     {
+                         extractor.CurrentCallback = 0;
+                         ProcessCommands(extractor, callbackCmd.Default);
+ 
+                         extractor.CallbackBranchIndex = 0;
+-                        extractor.ExtraShapeName = "tail_lamp_off";
++                        extractor.ExtraShapeName = join("tail_lamp_off");
+                         ProcessCommands(extractor, callbackCmd.CommandsPerBranch[0]);
+ 
+                         extractor.CallbackBranchIndex = 1;
+-                        extractor.ExtraShapeName = "tail_lamp_on";
++                        extractor.ExtraShapeName = join("tail_lamp_on");
+                         ProcessCommands(extractor, callbackCmd.CommandsPerBranch[1]);
+                     }
++                    else if (Environment.GetEnvironmentVariable("GT_DUMP_CALLBACKS") == "1")
++                    {
++                        ProcessCommands(extractor, callbackCmd.Default);
++                        for (int b = 0; b < callbackCmd.CommandsPerBranch.Count; b++)
++                        {
++                            extractor.ExtraShapeName = join($"cb{(int)callbackCmd.Parameter}_{b}");
++                            ProcessCommands(extractor, callbackCmd.CommandsPerBranch[b]);
++                        }
++                    }
+ 
+-                    extractor.ExtraShapeName = null;
++                    extractor.ExtraShapeName = outerName;
+                     extractor.CurrentCallback = null;
+                     break;
+ 
+@@ -155,5 +184,6 @@ public abstract class ModelSetPS2Base
+                     break;
+             }
+         }
++        _depth--;
+     }
+ }
+diff --git a/PDTools.Files/Models/PS2/PGLUshape.cs b/PDTools.Files/Models/PS2/PGLUshape.cs
+index 92325a7..995ca64 100644
+--- a/PDTools.Files/Models/PS2/PGLUshape.cs
++++ b/PDTools.Files/Models/PS2/PGLUshape.cs
+@@ -104,6 +104,7 @@ public class PGLUshape
+     public PGLUshapeConverted GetShapeData()
+     {
+         int packetFaceStart = 1;
++        if (Environment.GetEnvironmentVariable("GT_DUMP_VIF") == "1") Console.Error.WriteLine($"[vif] shape, {VIFPackets.Count} packets");
+ 
+         PGLUshapeConverted shapeData = new();
+         shapeData.Unk1 = Unk1;
+@@ -115,6 +116,26 @@ public class PGLUshape
+             int faceI = 0;
+ 
+             VIFPacket packet = VIFPackets[j];
++            foreach (var c in packet.Commands)
++                if (c.GIFTag is not null)
++                    shapeData.Prims.Add((ushort)c.GIFTag.Prim);
++            // (NFSHP2 port) GT_DUMP_VIF=1: every unpack of the packet (where GT4 keeps what)
++            if (Environment.GetEnvironmentVariable("GT_DUMP_VIF") == "1" && j < 2)
++                foreach (var c in packet.Commands)
++                    if (c.UnpackData is not null && c.UnpackData.Count > 0)
++                    {
++                        object first = c.UnpackData[0];
++                        string what = first switch
++                        {
++                            int[] a => $"int[{a.Length}] {string.Join(",", a.Take(4))}",
++                            short[] a => $"short[{a.Length}] {string.Join(",", a.Take(4))}",
++                            byte[] a => $"byte[{a.Length}] {string.Join(",", a.Take(4))}",
++                            sbyte[] a => $"sbyte[{a.Length}] {string.Join(",", a.Take(4))}",
++                            float[] a => $"float[{a.Length}] {string.Join(",", a.Take(4))}",
++                            _ => first.GetType().Name
++                        };
++                        Console.Error.WriteLine($"[vif] packet {j}: addr 0x{c.VUAddr:X4} x{c.UnpackData.Count} {what}");
++                    }
+             VIFCommand vertCommand = packet.Commands.FirstOrDefault(e => e.VUAddr == 0xC000 || // Regular
+                                                                          e.VUAddr == 0x8000);  // GT4 (compressed)
+ 
+@@ -125,6 +146,14 @@ public class PGLUshape
+                                                                              e.VUAddr == 0xC080) &&  // External Texture
+                                                                              e.UnpackData.Any(a => a is int[] arr && arr.Length == 3));
+ 
++            // (NFSHP2 port) GT4's compressed shapes keep their normals at 0x8080, 3 signed bytes per vertex (x 127), beside the
++            // positions (0x8000) and UVs (0x8040); they were left out, every GT4 normal made up by the importer
++            // (a GT4 reflection layer: no UVs, its normals in the UV slot 0x8040 - the env map is looked up by them)
++            VIFCommand gt4Normals = normalsCommand is null
++                ? packet.Commands.FirstOrDefault(e => e.VUAddr == 0x8080 && e.UnpackData.Any(a => a is byte[] b && b.Length == 3))
++                  ?? packet.Commands.FirstOrDefault(e => e.VUAddr == 0x8040 && e.UnpackData.Any(a => a is byte[] b && b.Length == 3))
++                : null;
++
+             VIFCommand vertColors = packet.Commands.FirstOrDefault(e => e.VUAddr == 0xC080 && e.UnpackData.Any(a => a is byte[]));
+ 
+ 
+@@ -173,6 +202,52 @@ public class PGLUshape
+                 }
+             }
+ 
++            // (NFSHP2 port, H108) a packet whose UVs are not where the reader looks (the M3 GTR's lod body: 59 vertices) left
++            // UVs behind its vertices: every later face's v/vt pointed one UV further on (the faces number both alike). Any
++            // other two-value unpack at the UV addresses is taken; else the packet's vertices get (0, 0)
++            if (shapeData.UVs.Count < shapeData.Vertices.Count)
++            {
++                // the UVs split over several unpacks (the M3 GTR's lod body: 24 at 0x8040, 35 at 0x8058), joined in address order
++                int missing = shapeData.Vertices.Count - shapeData.UVs.Count;
++                var parts = packet.Commands.Where(e => ((e.VUAddr >= 0x8040 && e.VUAddr < 0x8080) || (e.VUAddr >= 0xC040 && e.VUAddr < 0xC080)) &&
++                                                       e.UnpackData.Count > 0 &&
++                                                       e.UnpackData.All(a => (a is short[] s2 && s2.Length == 2) || (a is int[] i2 && i2.Length == 2) || (a is byte[] b2 && b2.Length == 2)))
++                                           .OrderBy(e => e.VUAddr).ToList();
++                int total = parts.Sum(e => e.UnpackData.Count);
++                // (uvCommand already gave the first part's when it matched one of them: take the others)
++                if (uvCommand is not null && parts.Contains(uvCommand)) { total -= uvCommand.UnpackData.Count; parts.Remove(uvCommand); }
++                // (byte pairs mixed with shorts are deltas from a base not read yet: the NSX-R's scrambled body - left at (0, 0);
++                // 3-byte entries are normals, not UVs)
++                bool deltas = parts.Any(e => e.UnpackData[0] is byte[]);
++                if (total == missing && !deltas)
++                {
++                    foreach (var e in parts)
++                        foreach (var a in e.UnpackData)
++                            shapeData.UVs.Add(a is short[] s2 ? new Vector2(s2[0] / 4096f, 1.0f - s2[1] / 4096f)
++                                              : a is byte[] b2 ? new Vector2(b2[0] / 256f, 1.0f - b2[1] / 256f)  // (8-bit UVs: 0..255 = 0..1)
++                                              : new Vector2(BitConverter.Int32BitsToSingle(((int[])a)[0]), 1.0f - BitConverter.Int32BitsToSingle(((int[])a)[1])));
++                    if (parts.Count > 2)
++                        Console.Error.WriteLine("[uvseq] " + string.Join(" | ", parts.Select(e => $"0x{e.VUAddr:X}: " + string.Join(" ", e.UnpackData.Select(a => a is byte[] b ? $"b({(sbyte)b[0]},{(sbyte)b[1]})" : a is short[] sh ? $"s({sh[0]},{sh[1]})" : "?")))));
++                    Console.Error.WriteLine($"[uv] packet {j}: {missing} UVs joined from {parts.Count} more unpacks: " + string.Join(" ", parts.Select(e => $"0x{e.VUAddr:X}x{e.UnpackData.Count}:{e.UnpackData[0].GetType().Name}[{(e.UnpackData[0] as Array)?.Length}]")) +
++                                            " first " + string.Join(" ", parts[0].UnpackData.Take(4).Select(a => a is byte[] b ? "(" + string.Join(",", b) + ")" : a is short[] sh ? $"({sh[0]},{sh[1]})" : "?")));
++                }
++                else
++                {
++                    foreach (var e in packet.Commands.Where(e => (e.VUAddr == 0x8040 || e.VUAddr == 0x8058) && e.UnpackData.Count > 0))
++                        Console.Error.WriteLine($"[uvdata] 0x{e.VUAddr:X}: " + string.Join(" ", e.UnpackData.Take(8).Select(a => a is byte[] b ? $"({b[0]},{b[1]})" : a is short[] sh ? $"({sh[0]},{sh[1]})" : "?")));
++                    Console.Error.WriteLine($"[uv] packet {j}: {missing} vertices without UVs (0, 0); commands: " +
++                                            string.Join(" ", packet.Commands.Select(e => $"0x{e.VUAddr:X}x{e.UnpackData.Count}" + (e.UnpackData.Count > 0 ? $":{e.UnpackData[0].GetType().Name}[{(e.UnpackData[0] as Array)?.Length}]" : ""))));
++                    while (shapeData.UVs.Count < shapeData.Vertices.Count)
++                        shapeData.UVs.Add(new Vector2(0, 0));
++                }
++            }
++
++            if (shapeData.UVs.Count > shapeData.Vertices.Count)  // (the RUF 3400S's lod body: a packet with more UVs than vertices)
++            {
++                Console.Error.WriteLine($"[uv] packet {j}: {shapeData.UVs.Count - shapeData.Vertices.Count} UVs past its vertices dropped");
++                shapeData.UVs.RemoveRange(shapeData.Vertices.Count, shapeData.UVs.Count - shapeData.Vertices.Count);
++            }
++
+             if (normalsCommand is not null)
+             {
+                 for (var l = 0; l < normalsCommand.UnpackData.Count; l++)
+@@ -185,6 +260,15 @@ public class PGLUshape
+                 }
+             }
+ 
++            if (gt4Normals is not null)
++            {
++                for (var l = 0; l < gt4Normals.UnpackData.Count; l++)
++                {
++                    var b = (byte[])gt4Normals.UnpackData[l];
++                    shapeData.Normals.Add(Vector3.Normalize(new Vector3((sbyte)b[0], (sbyte)b[1], (sbyte)b[2])));
++                }
++            }
++
+             if (vertColors is not null)
+             {
+                 for (var l = 0; l < vertColors.UnpackData.Count; l++)
+@@ -257,6 +341,8 @@ public class PGLUshapeConverted
+     public byte Unk3 { get; set; }
+ 
+     public bool UsesExternalTexture { get; set; }
++    // (NFSHP2 port, M-101) each VIF packet's GIF tag PRIM (TME / ABE / FGE ...): GT4's own blend enable per shape
++    public List<ushort> Prims { get; set; } = [];
+     public int TextureSetIndex { get; set; }
+     public List<Vector3> Vertices { get; set; } = [];
+     public List<(int A, int B, int C, int MatIdx, int TexId)> Faces { get; set; } = [];
+diff --git a/PDTools.Files/Models/PS2/VIFCommand.cs b/PDTools.Files/Models/PS2/VIFCommand.cs
+index ae87846..97d3521 100644
+--- a/PDTools.Files/Models/PS2/VIFCommand.cs
++++ b/PDTools.Files/Models/PS2/VIFCommand.cs
+@@ -17,6 +17,7 @@ public class VIFCommand
+ 
+     public GIFTag GIFTag { get; set; }
+     public List<object> UnpackData { get; set; } = [];
++    public int[] Row { get; set; }  // (NFSHP2 port) an STROW's four values: the base a difference / offset mode unpack adds to
+ 
+     public void FromStream(BinaryStream bs)
+     {
+@@ -36,7 +37,7 @@ public class VIFCommand
+         {
+             if (CommandOpcode == VIFCommandOpcode.STROW)
+             {
+-                bs.Position += 4 * 4;
++                Row = bs.ReadInt32s(4);
+             }
+             else if (((int)CommandOpcode & (int)VIFCommandOpcode.UNPACK) != 0)
+             {
+diff --git a/PDTools.Files/Models/PS2/VIFPacket.cs b/PDTools.Files/Models/PS2/VIFPacket.cs
+index da44d97..8a2ec79 100644
+--- a/PDTools.Files/Models/PS2/VIFPacket.cs
++++ b/PDTools.Files/Models/PS2/VIFPacket.cs
+@@ -24,6 +24,37 @@ public class VIFPacket
+             packet.Commands.Add(cmd);
+         }
+ 
++        // (NFSHP2 port, H108) the VIF's STMOD / STROW as the PS2 applies them: an unpack in offset mode (1) adds the row register
++        // to each value, in difference mode (2) adds it and keeps the sum as the next row (GT4's lod bodies keep their UVs as
++        // deltas this way: without it, the NSX-R's texture mapping was scrambled). The values become absolute (shorts)
++        int mode = 0;
++        int[] row = [0, 0, 0, 0];
++        foreach (var c in packet.Commands)
++        {
++            if (c.CommandOpcode == VIFCommandOpcode.STROW && c.Row is not null)
++                row = (int[])c.Row.Clone();
++            else if (c.CommandOpcode == VIFCommandOpcode.STMOD)
++                mode = c.VUAddr & 3;
++            else if (((int)c.CommandOpcode & (int)VIFCommandOpcode.UNPACK) != 0 && c.VUAddr != 0xC0C0 && mode != 0 && c.UnpackData.Count > 0 &&
++                     c.UnpackData[0] is not int[])
++            {
++                bool usn = (c.VUAddr & 0x4000) != 0;
++                for (int k = 0; k < c.UnpackData.Count; k++)
++                {
++                    int[] v = c.UnpackData[k] is short[] sh ? sh.Select(x => usn ? (int)(ushort)x : x).ToArray()
++                                                           : ((byte[])c.UnpackData[k]).Select(x => usn ? (int)x : (sbyte)x).ToArray();
++                    var o = new short[v.Length];
++                    for (int e = 0; e < v.Length; e++)
++                    {
++                        int a = row[e] + v[e];
++                        if (mode == 2) row[e] = a;
++                        o[e] = (short)a;
++                    }
++                    c.UnpackData[k] = o;
++                }
++            }
++        }
++
+         return packet;
+     }
+ 
+diff --git a/PDTools.Files/Textures/PS2/TextureSetPS2Base.cs b/PDTools.Files/Textures/PS2/TextureSetPS2Base.cs
+index 2bea7b5..534fefa 100644
+--- a/PDTools.Files/Textures/PS2/TextureSetPS2Base.cs
++++ b/PDTools.Files/Textures/PS2/TextureSetPS2Base.cs
+@@ -187,7 +187,7 @@ public abstract class TextureSetPS2Base
+                 {
+                     var paletteColors = MemoryMarshal.Cast<uint, Rgba32>(palette);
+                     for (int i = 0; i < paletteColors.Length; i++)
+-                        paletteColors[i].A = (byte)Tex1Utils.Normalize(paletteColors[i].A, 0x00, 0x80, 0x00, 0xFF); // Rescale alpha 0-128 to 0-256. PS2 things
++                        paletteColors[i].A = (byte)Math.Min(0xFF, Tex1Utils.Normalize(paletteColors[i].A, 0x00, 0x80, 0x00, 0xFF)); // Rescale alpha 0-128 to 0-256. PS2 things (M-101: clamped - GT4's alphas above 0x80 wrapped round the byte, 0x88 came out 16: the E 55's mirror housing see-through)
+ 
+                     if (texture.tex0.PSM == SCE_GS_PSM.SCE_GS_PSMT8)
+                         paletteColors = MakeTiledPalette(paletteColors);
+@@ -216,7 +216,7 @@ public abstract class TextureSetPS2Base
+                         {
+                             img[x, y] = pixels[y * fullWidth + x];
+ 
+-                            byte a = texture.tex0.PSM == SCE_GS_PSM.SCE_GS_PSMCT24 ? (byte)0xFF : (byte)Tex1Utils.Normalize(img[x, y].A, 0x00, 0x80, 0x00, 0xFF);
++                            byte a = texture.tex0.PSM == SCE_GS_PSM.SCE_GS_PSMCT24 ? (byte)0xFF : (byte)Math.Min(0xFF, Tex1Utils.Normalize(img[x, y].A, 0x00, 0x80, 0x00, 0xFF));
+                             img[x, y] = new Rgba32(img[x, y].R, img[x, y].G, img[x, y].B, a); // Rescale alpha 0-128 to 0-256. PS2 things
+                         }
+                     }

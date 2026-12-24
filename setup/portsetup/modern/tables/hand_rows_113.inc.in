@@ -1,0 +1,10 @@
+// (the setup) made from templates/hand_hand_rows_113.inc.in with the player's discs (portsetup/modern/rows.py): cars 67, 68, 70, 71, 113
+    // 113 the Mercedes-Benz 190 E 2.5-16 Evolution II (H108: Gran Turismo 4's mbnz0015, its GT4 colour 0 Blauschwarz; the GT3
+    //    roster's rules, scripts/gt4_import.py): the Corvette as model car (wheelbase 2.681 for 2.665), the BMW Z8's handling (the
+    //    SLK 230's donor: E class, front engine, rear drive), real tyres 245/40 R17
+    {113, 0, 20, 1, "CORVETTE", 0, 1, nullptr, "THUMBNAIL_NONE_113", "tex:LOGO_NFS", "the Mercedes-Benz 190 E @@113:gear1:.1f@@-16 Evolution II", 20, false,
+     "Mercedes-Benz 190 E @@113:gear1:.1f@@-16 Evolution II", -1,
+     @@113:height/1000:.3f@@f, @@113:length/1000:.3f@@f, 1.700f, @@113:height/1000:.3f@@f, &k190EvoEngine,
+     nullptr, 0, 0, -1, 0.671f, 0.675f, nullptr, 0.0f,
+     "mbnz0015/name_logo.rgba", 10, 3, 4,
+     "6.9", 155, @@113:ps:d@@},  // _190e_evo2_91 (the lead's sheet: @@113:ps:d@@ hp, 6.9 s; 250 km/h)

@@ -1,0 +1,476 @@
+diff --git a/src/ps5_pkgkit/build.py b/src/ps5_pkgkit/build.py
+index 15d91fb..646e6cb 100644
+--- a/src/ps5_pkgkit/build.py
++++ b/src/ps5_pkgkit/build.py
+@@ -11,6 +11,8 @@ from __future__ import annotations
+ 
+ from dataclasses import dataclass, field
+ import hashlib
++from .format.filebuf import FileBuffer
++import mmap
+ import os
+ from pathlib import Path
+ import time as _time
+@@ -76,6 +78,54 @@ def _read(path: Path) -> bytes:
+     return path.read_bytes()
+ 
+ 
++_MAP_FROM = 1 << 20
++
++
++def _read_mapped(path: Path):
++    """Read a payload file, mapping a large one instead of copying it.
++
++    A mapping is sliced like bytes, and its pages come from the file itself, so
++    a multi-gigabyte title does not have to fit in memory (or in swap).
++    """
++    if path.stat().st_size < _MAP_FROM:
++        return path.read_bytes()
++    with path.open("rb") as stream:
++        return mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ)
++
++
++def _sha3_span(buf, start: int, size: int) -> bytes:
++    """SHA3-256 of buf[start:start + size], read a few megabytes at a time (a disc image is gigabytes)."""
++    h = hashlib.sha3_256()
++    for at in range(start, start + size, 1 << 22):
++        h.update(buf[at:min(at + (1 << 22), start + size)])
++    return h.digest()
++
++
++class _Parts:
++    """Several byte strings read as one, without joining them."""
++
++    def __init__(self, *parts) -> None:
++        self._parts = parts
++        self._starts = []
++        at = 0
++        for part in parts:
++            self._starts.append(at)
++            at += len(part)
++        self._length = at
++
++    def __len__(self) -> int:
++        return self._length
++
++    def __getitem__(self, span: slice) -> bytes:
++        start, stop, _ = span.indices(self._length)
++        out = bytearray()
++        for base, part in zip(self._starts, self._parts):
++            low, high = max(start, base), min(stop, base + len(part))
++            if low < high:
++                out += part[low - base:high - base]
++        return bytes(out)
++
++
+ def _read_head(path: Path, length: int) -> bytes:
+     """Read at most ``length`` leading bytes of a file."""
+     with path.open("rb") as stream:
+@@ -226,7 +276,12 @@ def _virtual_reader(root: Path, repairs: dict[str, selfrepair.SelfRepair],
+             return generated[relative]
+         if relative in cache:
+             return cache[relative]
+-        data = served[relative] if relative in served else _read(root / relative)
++        if relative in served:
++            data = served[relative]
++        elif relative in repairs:
++            data = _read(root / relative)
++        else:
++            data = _read_mapped(root / relative)
+         repair = repairs.get(relative)
+         if repair is not None:
+             data = selfrepair.read_repaired(data, repair)
+@@ -300,6 +355,9 @@ def build_package(source_dir: str | Path, output_path: str | Path, *,
+         ValueError: An input cannot be represented by the selected package
+             layout.
+     """
++    # (a full package's image goes to a temporary file beside the output, filebuf.FileBuffer: not /tmp, often small or in memory)
++    os.environ.setdefault("PKGKIT_TMPDIR", str(Path(output_path).resolve().parent))
++    Path(os.environ["PKGKIT_TMPDIR"]).mkdir(parents=True, exist_ok=True)
+     if isinstance(jobs, bool) or not isinstance(jobs, int) or jobs < 1:
+         raise BuildError("jobs must be a positive integer")
+     root = Path(source_dir)
+@@ -546,13 +604,12 @@ def build_package(source_dir: str | Path, output_path: str | Path, *,
+     else:
+         block_digests = [crypto.sha3(image.image[at:at + c.BLOCK])
+                          for at in range(0, len(image.image), c.BLOCK)]
+-        file_digests = [crypto.sha3(image.image[on_disk:on_disk + size])
+-                        for _, on_disk, size in image.afid_files]
++        file_digests = [_sha3_span(image.image, on_disk, size) for _, on_disk, size in image.afid_files]
+         meta_blob = si.naps_meta_18(
+             len(image.image), mount_size, block_digests,
+             file_digests, image.metadata, built_plan.inner_files(),
+             built_plan.data_end, built_plan.meta_base, game_digest)
+-    mount = header + outer_image.image + container.bytes
++    mount = _Parts(header, outer_image.image, container.bytes)
+     members = [
+         ("common/etc/naps_meta_18.dat", meta_blob),
+         ("common/etc/naps_meta_300.dat", si.naps_meta_300(built_plan.ndblock * c.BLOCK)),
+@@ -578,15 +635,27 @@ def build_package(source_dir: str | Path, output_path: str | Path, *,
+ 
+     output.parent.mkdir(parents=True, exist_ok=True)
+     partial = output.with_name(output.name + ".partial")
++    def _drop_image():
++        if isinstance(outer_image.image, FileBuffer):
++            outer_image.image.close()
+     try:
+         with partial.open("wb") as stream:
+             stream.write(header)
+-            stream.write(outer_image.image)
++            if isinstance(outer_image.image, FileBuffer):   # (a full package's image: from its file, in chunks)
++                for piece in outer_image.image.chunks():
++                    stream.write(piece)
++            else:
++                stream.write(outer_image.image)
+             stream.write(container.bytes)
+             stream.write(segment)
+             stream.flush()
+             os.fsync(stream.fileno())
+-        digest = hashlib.sha256(partial.read_bytes()).hexdigest()
++        _drop_image()
++        hasher = hashlib.sha256()
++        with partial.open("rb") as stream:
++            while piece := stream.read(1 << 22):
++                hasher.update(piece)
++        digest = hasher.hexdigest()
+         try:
+             verify_package(partial)
+         except VerificationError as error:
+diff --git a/src/ps5_pkgkit/format/aes.py b/src/ps5_pkgkit/format/aes.py
+index 48cbce3..7f7dd6c 100644
+--- a/src/ps5_pkgkit/format/aes.py
++++ b/src/ps5_pkgkit/format/aes.py
+@@ -7,6 +7,8 @@ blocks here, so no ciphertext stealing is needed.
+ 
+ from __future__ import annotations
+ 
++import os
++
+ 
+ def _build_sbox() -> tuple[list[int], list[int]]:
+     """Generate the AES substitution table and its inverse."""
+@@ -232,6 +234,34 @@ def cbc_decrypt(key: bytes, iv: bytes, data: bytes) -> bytes:
+     return bytes(output)
+ 
+ 
++def _fast_xts(keys: bytes, sector: int, data: bytes, encrypt: bool):
++    """The same XTS unit with the cryptography package's OpenSSL AES, or None without it (the hand-written cipher
++    below). OpenSSL's own XTS takes at most 2^20 blocks (16 MiB) a unit and a full package's metadata is larger, so XTS is
++    put together here from AES-ECB (IEEE 1619, whole blocks: C = E_K1(P ^ T_i) ^ T_i, T_0 = E_K2(sector), T_i+1 = T_i x a):
++    the tweaks as one buffer, the XORs on whole buffers. A 7 GB package's metadata took most of its build in the Python
++    cipher (2026-12-24: 17 of a small package's 23 s). PKGKIT_PURE_AES=1: the Python cipher always."""
++    if _FAST is None or os.environ.get("PKGKIT_PURE_AES") == "1":
++        return None
++    ecb = lambda key: _FAST.Cipher(_FAST.algorithms.AES(key), _FAST.modes.ECB())
++    first = ecb(keys[16:]).encryptor().update(sector.to_bytes(8, "little") + bytes(8))
++    t, mask, poly = int.from_bytes(first, "little"), (1 << 128) - 1, 0x87
++    tweaks = bytearray(len(data))
++    for at in range(0, len(data), 16):
++        tweaks[at:at + 16] = t.to_bytes(16, "little")
++        t = ((t << 1) & mask) ^ (poly if t >> 127 else 0)
++    tw = int.from_bytes(tweaks, "little")
++    mixed = (int.from_bytes(data, "little") ^ tw).to_bytes(len(data), "little")
++    worker = ecb(keys[:16]).encryptor() if encrypt else ecb(keys[:16]).decryptor()
++    done = worker.update(mixed) + worker.finalize()
++    return (int.from_bytes(done, "little") ^ tw).to_bytes(len(data), "little")
++
++
++try:
++    from cryptography.hazmat.primitives import ciphers as _FAST
++except ImportError:  # (the pure cipher: same bytes, slower)
++    _FAST = None
++
++
+ def _xts_double(tweak: bytearray) -> None:
+     """Advance the XTS tweak to the next block in place."""
+     carry = tweak[15] >> 7
+@@ -255,6 +285,7 @@ class Xts:
+         """
+         self._data = Aes128(data_key)
+         self._tweak = Aes128(tweak_key)
++        self._keys = bytes(data_key) + bytes(tweak_key)
+ 
+     def _start_tweak(self, sector: int) -> bytearray:
+         """Derive the first block tweak for the given sector number."""
+@@ -277,6 +308,9 @@ class Xts:
+         """
+         if not data or len(data) % 16:
+             raise ValueError("XTS data unit must be a non-zero multiple of 16 bytes")
++        fast = _fast_xts(self._keys, sector, data, encrypt)
++        if fast is not None:
++            return fast
+         tweak = self._start_tweak(sector)
+         output = bytearray()
+         for at in range(0, len(data), 16):
+diff --git a/src/ps5_pkgkit/format/crc32c_fast.c b/src/ps5_pkgkit/format/crc32c_fast.c
+new file mode 100644
+index 0000000..b1ad669
+--- /dev/null
++++ b/src/ps5_pkgkit/format/crc32c_fast.c
+@@ -0,0 +1,31 @@
++/* CRC-32C (Castagnoli, reflected 0x82F63B78) for a buffer: the same value as crypto.crc32c's table loop.
++   Built on first use by crypto.py (cc -O2 -shared); a multi-gigabyte package's PlayGo CRC table takes seconds with it. */
++#include <stddef.h>
++#include <stdint.h>
++static uint32_t table[8][256];
++static int ready;
++static void init(void) {
++    for (uint32_t i = 0; i < 256; ++i) {
++        uint32_t c = i;
++        for (int k = 0; k < 8; ++k) c = (c & 1) ? (c >> 1) ^ 0x82F63B78u : c >> 1;
++        table[0][i] = c;
++    }
++    for (uint32_t i = 0; i < 256; ++i)
++        for (int t = 1; t < 8; ++t) table[t][i] = (table[t - 1][i] >> 8) ^ table[0][table[t - 1][i] & 0xFF];
++    ready = 1;
++}
++#ifdef _WIN32
++__declspec(dllexport)
++#endif
++uint32_t pkgkit_crc32c(const unsigned char *p, size_t n) {
++    if (!ready) init();
++    uint32_t c = 0xFFFFFFFFu;
++    while (n >= 8) {
++        uint32_t a = c ^ ((uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24);
++        c = table[7][a & 0xFF] ^ table[6][(a >> 8) & 0xFF] ^ table[5][(a >> 16) & 0xFF] ^ table[4][a >> 24] ^
++            table[3][p[4]] ^ table[2][p[5]] ^ table[1][p[6]] ^ table[0][p[7]];
++        p += 8, n -= 8;
++    }
++    while (n--) c = table[0][(c ^ *p++) & 0xFF] ^ (c >> 8);
++    return c ^ 0xFFFFFFFFu;
++}
+diff --git a/src/ps5_pkgkit/format/crypto.py b/src/ps5_pkgkit/format/crypto.py
+index 558f86a..728eb81 100644
+--- a/src/ps5_pkgkit/format/crypto.py
++++ b/src/ps5_pkgkit/format/crypto.py
+@@ -132,8 +132,45 @@ def _crc32c_table() -> list[int]:
+ _CRC32C = _crc32c_table()
+ 
+ 
++def _fast_crc32c():
++    """Load the compiled CRC-32C (crc32c_fast.c, built on first use), or None.
++
++    The table loop below handles a megabyte or so a second; a multi-gigabyte
++    package's PlayGo CRC table needs the compiled one.
++    """
++    import ctypes
++    import os
++    import subprocess
++    from pathlib import Path
++    try:
++        source = Path(__file__).with_name("crc32c_fast.c")
++        cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "ps5-pkgkit"
++        library = cache / "crc32c_fast.so"
++        if os.environ.get("PKGKIT_CRC32C"):
++            # one built beforehand (the game's installer builds it with its own compiler: no cc on Windows, none
++            # without the developer tools on a Mac)
++            library = Path(os.environ["PKGKIT_CRC32C"])
++        elif not library.is_file() or library.stat().st_mtime < source.stat().st_mtime:
++            cache.mkdir(parents=True, exist_ok=True)
++            subprocess.run(["cc", "-O2", "-shared", "-fPIC", "-o", str(library), str(source)],
++                           check=True, capture_output=True)
++        function = ctypes.CDLL(str(library)).pkgkit_crc32c
++        function.argtypes = (ctypes.c_char_p, ctypes.c_size_t)
++        function.restype = ctypes.c_uint32
++        if function(b"123456789", 9) != 0xE3069283:  # (the CRC-32C check value)
++            return None
++        return function
++    except (OSError, subprocess.SubprocessError, AttributeError):
++        return None
++
++
++_FAST_CRC32C = _fast_crc32c()
++
++
+ def crc32c(data: bytes) -> int:
+     """Compute the unsigned Castagnoli CRC used by PlayGo chunks."""
++    if _FAST_CRC32C is not None:
++        return _FAST_CRC32C(bytes(data), len(data))
+     value = 0xFFFFFFFF
+     for byte in data:
+         value = _CRC32C[(value ^ byte) & 0xFF] ^ (value >> 8)
+diff --git a/src/ps5_pkgkit/format/filebuf.py b/src/ps5_pkgkit/format/filebuf.py
+new file mode 100644
+index 0000000..0a6ec74
+--- /dev/null
++++ b/src/ps5_pkgkit/format/filebuf.py
+@@ -0,0 +1,85 @@
++"""A growable byte buffer kept in a temporary file instead of memory.
++
++A full package's image is several gigabytes; held as a bytearray it took ~7 GB of memory (2026-12-23: a 6 GB stored
++package ran an 16 GB machine out of memory). This buffer supports what the builders do with the image - append,
++slice reads and writes, len() - with the bytes in a file beside the output, so memory stays small whatever the size.
++"""
++
++from __future__ import annotations
++
++import os
++import tempfile
++import threading
++
++
++class FileBuffer:
++    """Bytes in a temporary file: ``buf += data``, ``buf[a:b]``, ``buf[a:b] = data``, ``len(buf)``."""
++
++    def __init__(self, size: int = 0, directory: str | None = None) -> None:
++        fd, self.path = tempfile.mkstemp(prefix=".pkgimage-", dir=directory or os.environ.get("PKGKIT_TMPDIR"))
++        self._file = os.fdopen(fd, "r+b")
++        self._lock = threading.Lock()
++        self._size = 0
++        if size:
++            self._file.truncate(size)
++            self._size = size
++
++    def __len__(self) -> int:
++        return self._size
++
++    def __bool__(self) -> bool:
++        return self._size > 0
++
++    def _span(self, key: slice) -> tuple[int, int]:
++        start, stop, step = key.indices(self._size)
++        if step != 1:
++            raise ValueError("FileBuffer slices take no step")
++        return start, max(start, stop)
++
++    def __getitem__(self, key):
++        if isinstance(key, slice):
++            start, stop = self._span(key)
++            with self._lock:
++                self._file.seek(start)
++                return self._file.read(stop - start)
++        index = key + self._size if key < 0 else key
++        if not 0 <= index < self._size:
++            raise IndexError("FileBuffer index out of range")
++        return self[index:index + 1][0]
++
++    def __setitem__(self, key: slice, data) -> None:
++        if not isinstance(key, slice):
++            raise TypeError("FileBuffer takes slice assignment only")
++        start, stop = self._span(key)
++        if len(data) != stop - start:
++            raise ValueError("FileBuffer slice assignment keeps the length")
++        with self._lock:
++            self._file.seek(start)
++            self._file.write(data)
++
++    def __iadd__(self, data) -> "FileBuffer":
++        with self._lock:
++            self._file.seek(self._size)
++            self._file.write(data)
++            self._size += len(data)
++        return self
++
++    def chunks(self, size: int = 1 << 22):
++        """The bytes in order, a chunk at a time."""
++        for at in range(0, self._size, size):
++            yield self[at:at + size]
++
++    def close(self) -> None:
++        """Closes and removes the file."""
++        try:
++            self._file.close()
++        finally:
++            try:
++                os.remove(self.path)
++            except OSError:
++                pass
++
++
++def big(size_hint: int = 0) -> bool:
++    """Whether an image of this size goes to a file (PKGKIT_IN_MEMORY=1 keeps every image in memory)."""
++    return os.environ.get("PKGKIT_IN_MEMORY") != "1" and size_hint >= int(os.environ.get("PKGKIT_FILE_FROM", 256 << 20))
+diff --git a/src/ps5_pkgkit/format/inner.py b/src/ps5_pkgkit/format/inner.py
+index 28fda0e..24b6967 100644
+--- a/src/ps5_pkgkit/format/inner.py
++++ b/src/ps5_pkgkit/format/inner.py
+@@ -12,6 +12,7 @@ from __future__ import annotations
+ from collections.abc import Callable
+ from dataclasses import dataclass, field
+ 
++from . import filebuf
+ from . import constants as c
+ from .crypto import hmac_sha256
+ from .dirents import dirents_bytes
+@@ -316,7 +317,8 @@ def write_stored(plan: Plan, passcode: str,
+             )
+         payloads.append(data)
+ 
+-    image = bytearray(plan.ndblock * c.BLOCK)
++    size = plan.ndblock * c.BLOCK
++    image = filebuf.FileBuffer(size) if filebuf.big(size) else bytearray(size)  # (a full package: in a file)
+     placements = [Placement(0, 0, 0) for _ in plan.files]
+     afid_files: list[tuple[int, int, int]] = []
+     for afid, index in enumerate(plan.afid_order):
+diff --git a/src/ps5_pkgkit/format/kraken_compress.py b/src/ps5_pkgkit/format/kraken_compress.py
+index 29eed15..92d6bc3 100644
+--- a/src/ps5_pkgkit/format/kraken_compress.py
++++ b/src/ps5_pkgkit/format/kraken_compress.py
+@@ -9,7 +9,7 @@ from dataclasses import dataclass
+ import hashlib
+ import sys
+ 
+-from . import kraken
++from . import filebuf, kraken
+ from .crypto import sha3
+ from .kraken_image import UBLOCK, WINDOW
+ 
+@@ -195,7 +195,8 @@ def compress(plan, metadata: bytes, keystone: bytes, read, level: str = "balance
+     mount = plan.ndblock * BLOCK
+     if len(metadata) != mount - plan.meta_base:
+         raise ValueError("the metadata region does not fill the mount above its base")
+-    image = bytearray()
++    # (a full package: the image in a file beside the output, not in memory - filebuf)
++    image = filebuf.FileBuffer() if filebuf.big(getattr(plan, 'ndblock', 0) * BLOCK) else bytearray()
+     blocks: list[StoredBlock] = []
+     file_count = len(plan.afid_order)
+     file_hashes: list[bytes | None] = [None] * file_count
+@@ -260,7 +261,7 @@ def compress(plan, metadata: bytes, keystone: bytes, read, level: str = "balance
+             file_stored_at[afid] = match.stored_at if match else cursor
+     image_len = max((cursor + 0xFFFF) // 0x10000 * 0x10000, 0x10000)
+     image += bytes(image_len - cursor)
+-    return KrakenImage(bytes(image), blocks, image_len,
++    return KrakenImage(image, blocks, image_len,
+                        [digest if digest is not None else sha3(b"") for digest in file_hashes],
+                        file_stored_at, mount, data_end, plan.meta_base)
+ 
+diff --git a/src/ps5_pkgkit/format/outer.py b/src/ps5_pkgkit/format/outer.py
+index 4232ebf..ee16731 100644
+--- a/src/ps5_pkgkit/format/outer.py
++++ b/src/ps5_pkgkit/format/outer.py
+@@ -9,6 +9,7 @@ from __future__ import annotations
+ 
+ from dataclasses import dataclass, field
+ 
++from . import filebuf
+ from . import constants as c
+ from .crypto import sha3, SIGNED_SECTOR_FLAG
+ from .dirents import dirents_bytes
+@@ -495,11 +496,12 @@ def write(inner: bytes, naps: bytes, seed: bytes,
+     lay = layout(inner_blocks, len(naps))
+     data_digests = [sha3(inner[at:at + c.BLOCK])
+                     for at in range(0, len(inner), c.BLOCK)]
+-    image = bytearray(inner)
++    # (a large inner image handed over as a bytearray grows in place: no second copy of a multi-gigabyte image)
++    image = inner if isinstance(inner, (bytearray, filebuf.FileBuffer)) else bytearray(inner)
+     plaintext_digests = list(data_digests)
+     for index, digest, block in _metadata_blocks(
+             lay, inner_blocks, naps, data_digests, seed, time, mount_size):
+         plaintext_digests.append(digest)
+         image += block
+-    return OuterImage(bytes(image), plaintext_digests, lay.superblock_block,
++    return OuterImage(image, plaintext_digests, lay.superblock_block,
+                       seed, lay)
+diff --git a/src/ps5_pkgkit/format/si.py b/src/ps5_pkgkit/format/si.py
+index c54faea..d0e3a5f 100644
+--- a/src/ps5_pkgkit/format/si.py
++++ b/src/ps5_pkgkit/format/si.py
+@@ -293,7 +293,7 @@ def kraken_meta_18(image, mount_size: int, metadata_plain: bytes,
+     from .crypto import sha3 as digest
+ 
+     block_digests = [digest(image.image[at:at + BLOCK])
+-                     for at in range(0, len(image.image), BLOCK)]
++                     for at in range(0, image.image_len, BLOCK)]  # (the stored image itself: the outer writer may have grown the buffer)
+     return naps_meta_18(image.image_len, mount_size, block_digests,
+                         image.file_digests, metadata_plain, files,
+                         image.data_end, image.meta_base, game_digest,

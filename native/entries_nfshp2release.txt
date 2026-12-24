@@ -1,0 +1,2 @@
+# Extra function entries for eerecomp (--entries) for the RELEASE build: none yet (H57). The beta's (native/entries.txt)
+# are there for its toggled functions (H48c), which the release does not have.

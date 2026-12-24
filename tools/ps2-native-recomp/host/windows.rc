@@ -1,0 +1,2 @@
+// file names are UTF-8 for every C call, real pixels on a scaled desktop, long paths (Windows 10 1903 and later)
+1 24 "windows.manifest"

@@ -1,0 +1,137 @@
+{
+ "acura": {
+  "dir": "tuner_logo2",
+  "name": "acura",
+  "x": 45.84,
+  "y": 4.95,
+  "w": 53.32,
+  "h": 33.12,
+  "bg": ""
+ },
+ "audi": {
+  "dir": "tuner_logo2",
+  "name": "audi",
+  "x": 2.7,
+  "y": 7.95,
+  "w": 61.68,
+  "h": 38.31,
+  "bg": ""
+ },
+ "honda": {
+  "dir": "tuner_logo2",
+  "name": "honda",
+  "x": -4.27,
+  "y": 4.77,
+  "w": 73.17,
+  "h": 45.45,
+  "bg": ""
+ },
+ "mazda": {
+  "dir": "tuner_logo2",
+  "name": "mazda",
+  "x": 24.71,
+  "y": 10.84,
+  "w": 58.54,
+  "h": 36.36,
+  "bg": ""
+ },
+ "mitsubishi": {
+  "dir": "tuner_logo2",
+  "name": "mitsubishi",
+  "x": 35.28,
+  "y": 23.74,
+  "w": 44.95,
+  "h": 27.92,
+  "bg": ""
+ },
+ "nismo": {
+  "dir": "tuner_logo2",
+  "name": "nismo",
+  "x": 18.19,
+  "y": -35.95,
+  "w": 147.93,
+  "h": 91.88,
+  "bg": ""
+ },
+ "nissan": {
+  "dir": "tuner_logo2",
+  "name": "nissan",
+  "x": 1.31,
+  "y": 9.52,
+  "w": 66.38,
+  "h": 41.23,
+  "bg": ""
+ },
+ "pagani": {
+  "dir": "tuner_logo2",
+  "name": "pagani",
+  "x": 16.51,
+  "y": 14.18,
+  "w": 70.05,
+  "h": 43.51,
+  "bg": ""
+ },
+ "renault": {
+  "dir": "tuner_logo2",
+  "name": "renault",
+  "x": 35.02,
+  "y": 16.34,
+  "w": 43.9,
+  "h": 27.27,
+  "bg": ""
+ },
+ "spoon": {
+  "dir": "tuner_logo2",
+  "name": "spoon",
+  "x": 30.21,
+  "y": -7.22,
+  "w": 73.71,
+  "h": 45.78,
+  "bg": ""
+ },
+ "subaru": {
+  "dir": "tuner_logo2",
+  "name": "subaru",
+  "x": 2.82,
+  "y": 3.72,
+  "w": 40.25,
+  "h": 25,
+  "bg": ""
+ },
+ "toms": {
+  "dir": "tuner_logo",
+  "name": "toms",
+  "x": 80.33,
+  "y": 0,
+  "w": 217.35,
+  "h": 135,
+  "bg": ""
+ },
+ "toyota": {
+  "dir": "tuner_logo2",
+  "name": "toyota",
+  "x": 3.56,
+  "y": 9.95,
+  "w": 41.3,
+  "h": 25.65,
+  "bg": ""
+ },
+ "tvr": {
+  "dir": "tuner_logo2",
+  "name": "tvr",
+  "x": 13.13,
+  "y": -6.62,
+  "w": 93.38,
+  "h": 58,
+  "bg": ""
+ },
+ "volkswagen": {
+  "dir": "tuner_logo2",
+  "name": "volkswagen",
+  "x": 14.04,
+  "y": 25.13,
+  "w": 55.93,
+  "h": 34.74,
+  "bg": ""
+ }
+}

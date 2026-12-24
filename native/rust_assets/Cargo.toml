@@ -1,0 +1,20 @@
+[package]
+name = "nfs_rust_assets"
+version = "0.1.0"
+edition = "2021"
+
+# H24: the Rust trial. Decoding a stretch of track's meshes and textures from guest memory and streaming them to the
+# GPU (through the C++ renderer's callbacks), off the game and render threads. Builds --offline.
+# H42: the presenter (src/present.rs) on ash (Vulkan bindings only: no loader, the runtime's vkGetInstanceProcAddr).
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+ash = { version = "0.38", default-features = false, features = ["std", "debug"] }
+# H131: the renderer on raw Vulkan (native/rust/render), part of this archive
+nfs_render = { path = "../rust/render" }
+
+[profile.release]
+opt-level = 3
+debug = false
+panic = "abort"

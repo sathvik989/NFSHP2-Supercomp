@@ -1,0 +1,69 @@
+{
+ "state": {
+  "layout": "9.1",
+  "profiles": {
+   "5.1": {
+    "front": {
+     "start": 0,
+     "peak": 0,
+     "end": 70,
+     "edge": 40
+    },
+    "surround": {
+     "start": 60,
+     "peak": 110,
+     "end": 180,
+     "edge": 40
+    }
+   },
+   "7.1": {
+    "front": {
+     "start": 0,
+     "peak": 0,
+     "end": 55,
+     "edge": 40
+    },
+    "side": {
+     "start": 30,
+     "peak": 85,
+     "end": 140,
+     "edge": 40
+    },
+    "rear": {
+     "start": 112.5,
+     "peak": 180,
+     "end": 180,
+     "edge": 40
+    }
+   },
+   "9.1": {
+    "front": {
+     "start": 0,
+     "peak": 0,
+     "end": 49,
+     "edge": 45
+    },
+    "wide": {
+     "start": 45,
+     "peak": 60,
+     "end": 80,
+     "edge": 45
+    },
+    "side": {
+     "start": 70,
+     "peak": 100,
+     "end": 130,
+     "edge": 40
+    },
+    "rear": {
+     "start": 112.5,
+     "peak": 180,
+     "end": 180,
+     "edge": 40
+    }
+   }
+  },
+  "note": ""
+ },
+ "saved": "2026-12-18 23:50:01"
+}

@@ -1,0 +1,129 @@
+{
+  "_about": "H111 (the lead 2026-11-22, pins on the track map web UI): track 70 'Canyon Circuit' - Rocky Canyons (23) forward, its finish barrier removed, left at the next junction onto Wild Water's (21) bottom road, back to 23's start: a lap. scripts/stitch_track.py builds track_editor/stitched/TRACKB70.LZC from it.",
+  "number": 70,
+  "name": "Canyon Circuit",
+  "base": 23,
+  "donor": 21,
+  "donor_solid_lists": [
+    "eLabScenery70.bin",
+    "eLabScenery80.bin"
+  ],
+  "donor_sections": [
+    71,
+    72,
+    73,
+    74,
+    75,
+    76,
+    77,
+    81,
+    82,
+    83,
+    84,
+    85,
+    86,
+    87
+  ],
+  "donor_radius": 100000,
+  "drive_on_past_base_end": true,
+  "_drive_on_about": "the lead 2026-11-23: past Rocky Canyons' end its road goes on under the bridge, round the hairpin and up west of pin 2's barrier ('only left'): the lap and the AI's line traced along it (stitch_track.trace_road), not a jump on to the bridge; Wild Water's line on the bridge dropped",
+  "block_shortcuts": [
+    {
+      "x": 1242.9,
+      "y": -1437.5,
+      "why": "pin 3: this shortcut is blocked off"
+    },
+    {
+      "x": 1536.6,
+      "y": -1430.8,
+      "why": "pin 4: this shortcut is blocked off"
+    }
+  ],
+  "drop_models": [
+    "TRACK23_FINISHLINE_FORW"
+  ],
+  "logo": {
+    "_about": "the track select's name logo (scripts/track_logo.py): Desert lettering - 'Canyon' from Rocky Canyons' logo, 'Circuit' from C (Rocky Canyons), r (Desert Heat), c (Rocky Canyons), u (Outback), t (Desert Heat), i drawn in the face; reversed: + Rocky Canyons II's 'II'",
+    "model": "LOGOTRACK23",
+    "spacing": 4,
+    "lines": [
+      [
+        8,
+        55,
+        [
+          [
+            "LOGOTRACK23",
+            [
+              5,
+              6,
+              7,
+              8,
+              9,
+              10
+            ]
+          ]
+        ]
+      ],
+      [
+        8,
+        108,
+        [
+          [
+            "LOGOTRACK23",
+            [
+              5
+            ]
+          ],
+          "i",
+          [
+            "LOGOTRACK21",
+            [
+              4
+            ]
+          ],
+          [
+            "LOGOTRACK23",
+            [
+              2
+            ]
+          ],
+          [
+            "LOGOTRACK22",
+            [
+              1
+            ]
+          ],
+          "i",
+          [
+            "LOGOTRACK21",
+            [
+              9
+            ]
+          ]
+        ]
+      ]
+    ],
+    "reverse": [
+      "LOGOTRACK23R",
+      [
+        12,
+        13
+      ]
+    ],
+    "reverse_gap": 22
+  },
+  "reverse_lines": true,
+  "forward_lines": true,
+  "wide_bends": true,
+  "_reverse_lines": "2026-12-17: the reversed race's driving lines back at their places (scripts/reverse_line.py restore)",
+  "times_of_day": [
+    {
+      "_about": "H116 (the lead 2026-11-24): the track select's second time of day - the same lap on Rocky Canyons' overcast copy (26) and Wild Water's (24), track 71 listed under 70",
+      "number": 71,
+      "base": 26,
+      "donor": 24
+    }
+  ],
+  "map_sheath": true,
+  "_map_sheath": "the lead 2026-12-12 ('do this for the map on other tracks as well'): the line raised to the stock map's cross-section and the start line's mark across the line, as the three drawn tracks' maps"
+}

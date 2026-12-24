@@ -1,0 +1,173 @@
+{
+ "_about": "M-WC (the lead 2026-12-09 drew it on the track map page; 2026-12-10: 'Yes, as drawn', 'use the pin as the start line'): track 73 'Wine Country', a loop over Greece's roads - Calypso Coast (32) and Ancient Ruins (31) backwards, joined over a piece of Mediterranean Paradise (33). Built on 33's file (its ground lies under all but ~440 units of the lap); 32 gives the start area's ground, 31 a short piece at their junction. scripts/stitch_drawn.py builds track_editor/stitched/TRACKB73.LZC from it.",
+ "number": 73,
+ "name": "Wine Country",
+ "plan": "Wine Country",
+ "base": 33,
+ "donor": 32,
+ "ground_donors": [
+  32,
+  31
+ ],
+ "ai_files": [
+  33,
+  32,
+  31
+ ],
+ "start": [
+  666.46,
+  693.72
+ ],
+ "path_step": 60.0,
+ "logo": {
+  "_about": "the track select's name logo (scripts/track_logo.py): Greece's lettering - W = Mediterranean Paradise's M turned half a turn, its feet trimmed (no W in any Greece logo; the lead: trim its bottom), i n e t from Ancient Ruins, C o a s from Calypso Coast, u from Ruins, r from Mediterranean, y from Calypso (its descender below the line); reversed: + Ancient Ruins II's 'II'",
+  "model": "LOGOTRACK31",
+  "spacing": 3,
+  "lines": [
+   [
+    10,
+    55,
+    [
+     [
+      "LOGOTRACK33",
+      [
+       0
+      ],
+      {
+       "rot180": true,
+       "trim_bottom": 3
+      }
+     ],
+     [
+      "LOGOTRACK31",
+      [
+       3,
+       4
+      ]
+     ],
+     [
+      "LOGOTRACK31",
+      [
+       6
+      ]
+     ],
+     [
+      "LOGOTRACK31",
+      [
+       5
+      ]
+     ]
+    ]
+   ],
+   [
+    10,
+    108,
+    [
+     [
+      "LOGOTRACK32",
+      [
+       7
+      ]
+     ],
+     [
+      "LOGOTRACK32",
+      [
+       8
+      ]
+     ],
+     [
+      "LOGOTRACK31",
+      [
+       9
+      ]
+     ],
+     [
+      "LOGOTRACK31",
+      [
+       1
+      ]
+     ],
+     [
+      "LOGOTRACK32",
+      [
+       12
+      ]
+     ],
+     [
+      "LOGOTRACK33",
+      [
+       7
+      ]
+     ],
+     [
+      "LOGOTRACK32",
+      [
+       3,
+       10
+      ],
+      {
+       "ref": 1
+      }
+     ]
+    ]
+   ]
+  ],
+  "reverse": [
+   "LOGOTRACK31R",
+   [
+    14,
+    15
+   ]
+  ],
+  "reverse_gap": 22
+ },
+ "ai_line": "routes",
+ "graft": true,
+ "keep_barriers": true,
+ "map": "splice",
+ "collision_frozen": "track_editor/stitched/frozen/TRACKB73_collision.LZC",
+ "_restore_walls": "(the lead 2026-12-18) the base's walls put back where the frozen collision lost them: the cobblestone road (its side walls went with the walls across the road at the first build) only, the part he highlighted (not his own cut places); he cuts the ones across the road himself",
+ "restore_walls": [{"x": 254, "y": -379, "radius": 120}, {"x": 371, "y": -252, "radius": 60}],
+ "_parkland_method": "the lead 2026-12-11 ('lets finish the other two'): Parkland's method - the main line from his LINE guide (line<n>.txt; until then the base's routes in whole runs), the base's shortcuts grafted on (graft), traffic on the base's own lanes where they run our way, every old barrier kept, the collision frozen as dialled in, the base's own minimap with the unused roads cleared",
+ "ai_line_files": [
+  33,
+  32,
+  31
+ ],
+ "guide_exact": true,
+ "guide_near": 25.0,
+ "_guide_exact_note": "the helper 2026-12-11 (the lead: 'work on wine country yourself'): line73.txt is scripts/track_guide.py's rounded hairpin at the fork (750, -95), where his drawn line turns back up Calypso Coast's ramp - radius 11 inside the pocket his barrier closes (tarmac 3.5+ both sides); guide_exact keeps it as the AI line (the spike rule took the turn away and the line cut over the grass and a wall); ai_line_files with 32 / 31: their own racing lines round the ramp loop and at (-500, -530), where 33 has none (were straight stitches); guide_near 25: the routes' reach as before the guide",
+ "corner_speeds": "exact",
+ "_corner_speeds_note": "the helper 2026-12-11 (telemetry runs, coord/h142/telem73*.txt): the line speeds' curvature without the builder's factor 2, the routes driven their own way keeping the game's speeds; corners under radius 25 (tight_radius) at the game's own tight-corner standard, speed^2 x curvature 40 (tight_limit: its lines take radius 12-25 at 25-33 on all 66 route files; the 90 % limit 79 is the fast sweeps'), and the braking into a LINE guide at the game's middle 10 m/s2 (guide_braking; its 90 % is 23, which the AI's PID did not hold: cars came into the hairpin 10-25 over the line and ran into the barrier)",
+ "tight_radius": 25.0,
+ "tight_limit": 40.0,
+ "guide_braking": 10.0,
+ "distance_repair": true,
+ "map_specks": true,
+ "guide_min_radius": 12.0,
+ "run_end_speeds": true,
+ "map_donors": [
+  32,
+  31
+ ],
+ "map_donor_pixels": true,
+ "_zone_union_note": "zone_union [32, 31] (the other routes' visible sections added to the zones) was tried for the mirror's missing ground 2026-12-11: no change (the cause was track_editor.cpp's add_scenery); off",
+ "map_sheath": true,
+ "_map_sheath": "the lead 2026-12-12: the line's thickness 'looks like it was eaten' - the finished map's line raised to the stock map's own cross-section along its centre line (track_minimap.py), for all our maps",
+ "distance_zero_back": 150.0,
+ "beacop_starts": "ea",
+ "reverse_lines": true,
+ "forward_lines": true,
+ "_reverse_lines": "2026-12-17: the reversed race's driving lines back at their places (scripts/reverse_line.py restore)",
+ "times_of_day": [
+  {
+   "_about": "the lead 2026-12-12 ('add the corresponding weather that the locations have'): the same lap on the location's other time of day (EA's copies), listed under the layout in the track select",
+   "number": 75,
+   "routes": {
+    "33": 36,
+    "32": 35,
+    "31": 34
+   }
+  }
+ ]
+}

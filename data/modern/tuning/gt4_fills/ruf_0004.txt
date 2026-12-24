@@ -1,0 +1,7 @@
+# H119 (the lead 2026-11-26, the car tester: "paint the recess body colour"): the rear panel's lower half (GT4's plate recess
+# and the panel round it, half the paint's brightness: GT4 covers it with its own long plate, a callback shape we leave out)
+# takes the panel's paint from row 20 above it (scripts/gt4_to_gtcar.py fills)
+fill 0.25.png 0 44 128 128 from 20
+# the hole on the right of the plate (GT4's base shape22 has none there; only shape25, the reflection shell that fills the
+# empty frame, which drew black): shape25's triangles there as paint (the panel's paint texel, 0.25.png row 20)
+cover shape25 like shape22 0.09 0.16 1.9 0.54 0.46 2.2 with 0.25.png 0.5 0.16

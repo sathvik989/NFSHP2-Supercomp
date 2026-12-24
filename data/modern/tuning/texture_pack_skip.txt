@@ -1,0 +1,21 @@
+# H122: textures the texture pack leaves as the disc has them (scripts/texture_pack.py): one regular expression a line, matched
+# against the whole texture name (re.search). Add a name (^NAME$) to keep one more texture as it is; rerun texture_pack.py.
+# baked shadows
+SHADOW
+SHAD
+# sky, sun, flares, glows, halos, gradients
+^SKY
+^SUN
+GRADIENT
+SPECULARFALLOFF
+FLARE
+GLOW
+HALO
+# lights' flashes (glows drawn additively)
+LIGHTFLASH
+^TUNNELLIGHTS$
+LIGHTTUNNELLIGHT
+# masks, env maps, the minimap
+_MASK$
+REFLECT
+^TRACK\d+_MAP$

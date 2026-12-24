@@ -1,0 +1,7 @@
+# The track's painted shadows on the cars (Graphics > Track Shadows). Save this file while the game runs: it changes at once.
+# game: how much of the game's own darkening of the whole car under trees is kept, 0 - 100 (100 as the game, 0 none)
+# shadows: how dark the painted shadows are on the car, 0 - 200
+# slant: how far they lean with the sun, 0 - 255 (0 straight down, 60 = 60 cm sideways a metre down)
+game 0
+shadows 110
+slant 60

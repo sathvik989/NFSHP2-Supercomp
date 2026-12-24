@@ -1,0 +1,360 @@
+# The Hot Pursuit's events (1..32 the game's own: only what is changed; 33.. the new ones) (the workbench's Events page; read by native/events.cpp
+# at each load of the Hot Pursuit tree). Every line but "event" is optional: an event keeps its donor's value.
+car 4 127
+car 4 13
+car 4 43
+opponent 4 127 5
+opponent 4 13 4
+opponent 4 43 3
+car 15 20
+car 15 29
+car 15 25
+opponent 15 25 6
+opponent 15 20 5
+opponent 15 29 4
+description 15 It's European sports cars only in this five-race Tournament. Take your choice of a Ferrari 550 Barchetta, BMW Z8, or Aston Martin V12 Vanquish for these two-lap races.@ @Come in 2nd to advance to Event 23. Finish 1st to unlock Alpine Trail in all Challenge Modes and to advance to Events 22 and 23.
+car 21 108
+car 21 17
+opponent 21 108 6
+opponent 21 108 6
+opponent 21 17 5
+description 21 Hit the very fast, wide-open roads of Island Outskirts in your choice of Porsche-bred machines: the RUF CTR2 and the Carrera GT. Finish the five-lap race distance in 1st to unlock Event 27 and advance.
+car 23 108
+car 23 17
+car 23 23
+opponent 23 23 7
+opponent 23 17 7
+opponent 23 108 7
+car 25 0
+car 25 39
+car 25 2
+car 25 67
+opponent 25 0 7
+opponent 25 39 7
+opponent 25 2 7
+car 26 23
+car 26 45
+car 26 47
+car 26 115
+car 26 110
+car 26 114
+opponent 26 23 7
+opponent 26 110 7
+opponent 26 47 7
+event 33 class E
+car 33 41
+car 33 35
+car 33 37
+car 33 129
+track 33 68 0 2 1
+kind 33 0
+opponents 33 3 3 -1
+cops 33 2 1 1 0 1 1 0
+difficulty 33 3
+title 33 Parkland Curve Sprint
+description 33 Two quick laps of Parkland Curve II in a featherweight roadster. Take your pick of the Lotus Elise, Vauxhall VX220, Opel Speedster or Hommell Berlinette.@ @The corners come fast here, and so will the cops.
+event 36 class E
+car 36 78
+car 36 41
+car 36 37
+car 36 35
+track 36 67 0 3 1
+kind 36 2
+opponents 36 3 3 -1
+cops 36 2 1 1 0 1 1 0
+difficulty 36 3
+title 36 Palm City Street Lap Knockout
+description 36 Three laps of the tight Palm City Street II, four cars, one survivor. The last car across the line on each lap is out of the running.@ @Keep it clean - a ticket now could cost you the Event.
+event 37 class D2
+car 37 82
+track 37 23 0 1 1
+kind 37 5
+time 37 240.000
+opponents 37 0 2 -1
+cops 37 3 0 1 1 1 1 0
+reward 37 car 82 0 1
+title 37 Toyota Supra Canyon Delivery
+description 37 A Toyota Supra RZ needs to get through Rocky Canyons II in one piece. The twin turbos will get you there fast; the trick is getting there without a ticket.@ @Watch for radar traps on the long straights.
+event 38 class D2
+car 38 86
+car 38 128
+car 38 79
+car 38 127
+track 38 73 0 1 1
+kind 38 0
+opponents 38 3 3 -1
+cops 38 3 0 1 1 1 1 0
+difficulty 38 4
+reward 38 car 127 0 1
+title 38 Wine Country Roadster Race
+description 38 One long lap of Wine Country II for nimble two-seaters: the Honda S2000, BMW M Coupe, Lotus Elise Sport 190 and Opel Speedster Turbo.@ @There is no second lap to make up for a mistake, so pick your moments.
+event 39 class D2
+car 39 43
+car 39 113
+car 39 13
+track 39 70 0 1 1
+track 39 74 0 3 1
+kind 39 3
+stages 39 3 0
+opponents 39 3 3 -1
+cops 39 3 0 1 1 1 1 0
+difficulty 39 4
+reward 39 car 65 0 1
+title 39 Germany vs Australia Mixed Knockout
+description 39 A single lap of Canyon Circuit II knocks out the slowest car, then the survivors settle it over three laps of Parkland Curve II.@ @Mercedes-Benz brings the CL55 AMG and the 190 E Evolution II; Ford Australia answers with the TS50.
+reward 40 car 79 0 1
+event 41 class D1
+car 41 124
+track 41 75 0 1 1
+kind 41 1
+time 41 300.000
+opponents 41 0 2 -1
+cops 41 1 1 0 1 1 1 1
+reward 41 car 124 0 1
+title 41 Mercedes E 55 Time Trial
+description 41 Just you, a Mercedes-Benz E 55 AMG and one lap of Wine Country II against the clock.@ @It is a heavy car with a lot of power. Brake early and let the torque do the rest.
+event 42 class D1
+car 42 125
+car 42 19
+car 42 126
+car 42 27
+track 42 68 0 4 0
+kind 42 0
+opponents 42 3 3 -1
+cops 42 3 1 1 1 1 1 1
+difficulty 42 5
+title 42 Super Saloon Shootout
+description 42 Four laps of Parkland Curve in the quickest four-doors around: the Audi RS 6, BMW M5 and Lotus Carlton, with a Jaguar XKR to keep them honest.@ @Hint: On a lap this short, the cops are never far behind.
+event 43 class D1
+car 43 15
+car 43 27
+car 43 19
+track 43 41 0 2 1
+kind 43 2
+opponents 43 2 3 -1
+cops 43 3 1 1 1 1 1 1
+difficulty 43 5
+reward 43 car 66 0 1
+title 43 Fall Winds Lap Knockout
+description 43 Two laps of Fall Winds II, three cars. The last car on each lap is knocked out until only one remains.@ @The HSV Coupe GTS, Jaguar XKR and BMW M5 are all on the list. Claim your spot early.
+event 44 class C2
+car 44 102
+car 44 101
+car 44 123
+car 44 140
+track 44 73 0 1 1
+kind 44 0
+opponents 44 3 3 -1
+cops 44 3 1 1 1 1 1 1
+difficulty 44 6
+reward 44 car 140 0 1
+title 44 Japan Wine Country Run
+description 44 Japan's best take on Wine Country II: the Honda NSX Type S Zero, Subaru Impreza 22B-STi, Mazda RX-7 Spirit R and Mitsubishi Lancer Evolution IV.@ @One lap. Make it count.
+event 45 class C2
+car 45 102
+car 45 101
+car 45 140
+car 45 123
+track 45 33 0 1 1
+track 45 13 0 1 1
+kind 45 4
+opponents 45 3 3 -1
+cops 45 3 1 1 1 1 1 1
+difficulty 45 6
+reward 45 car 138 0 1
+title 45 Japan Point-to-Point Series
+description 45 Two Point-to-Point races, Mediterranean Paradise II and Scenic Drive II, for Japan's finest: the Honda NSX Type S Zero, Subaru Impreza 22B-STi, Mitsubishi Lancer Evolution IV and Mazda RX-7 Spirit R.@ @The best overall finish takes the Tournament.
+event 47 class C2
+car 47 123
+car 47 138
+car 47 101
+car 47 140
+track 47 74 0 5 1
+track 47 12 0 3 1
+kind 47 3
+stages 47 3 0
+opponents 47 3 3 -1
+cops 47 3 1 1 1 1 1 1
+difficulty 47 6
+reward 47 car 123 0 1
+title 47 Rotary vs Rally Mixed Knockout
+description 47 Mazda's rotary RX-7s take on the all-wheel-drive Subaru Impreza 22B-STi and Mitsubishi Lancer Evolution IV. Five laps of Parkland Curve II send one car home, then the last three race it out over three laps of National Forest II.
+event 48 class C2
+car 48 101
+track 48 63 0 1 1
+kind 48 5
+time 48 210.000
+opponents 48 0 2 -1
+cops 48 3 1 1 1 1 1 1
+reward 48 car 101 0 1
+title 48 Subaru Impreza 22B Delivery
+description 48 Deliver a Subaru Impreza 22B-STi through Tropical Circuit II. Only 400 were built, so bring it back in one piece.@ @Hint: Spike strips are out today. Keep your eyes on the road ahead.
+event 49 class C1
+car 49 132
+track 49 76 0 2 1
+kind 49 6
+time 49 180.000
+opponent 49 106 6
+opponent 49 104 6
+opponent 49 117 7
+cops 49 3 1 1 1 1 1 1
+beacop 49 3 3
+reward 49 car 132 0 0
+title 49 Pursuit 911 Turbo Challenge
+description 49 You're on patrol in the Porsche 911 Turbo police car. Three speeders are tearing through Palm City Street II: a Nismo 400R, a TVR Tuscan Speed 6 and a Callaway C12.@ @Pull all three over within three minutes to put the 911 Turbo police car in your garage.
+event 50 class C1
+car 50 105
+car 50 106
+car 50 104
+car 50 71
+track 50 21 0 2 1
+kind 50 0
+opponents 50 3 3 -1
+cops 50 4 1 1 1 1 1 1
+difficulty 50 6
+reward 50 car 105 0 1
+title 50 Desert Heat Tuner Race
+description 50 Nismo's Skyline GT-R R-Tune and 400R against the TVR Tuscan Speed 6 and the BMW M3 GTR. Two laps of Desert Heat II decide it.@ @Expect company - the cops have heard about this one.
+event 51 class C1
+car 51 133
+track 51 71 0 2 1
+kind 51 6
+time 51 180.000
+opponent 51 0 6
+opponent 51 67 7
+opponent 51 116 7
+cops 51 3 1 1 1 1 1 1
+beacop 51 3 3
+reward 51 car 133 0 0
+title 51 Pursuit Viper GTS Challenge
+description 51 Dispatch reports three road racers on Canyon Circuit II: a Chevrolet Corvette Z06, a Porsche 911 GT3 and a Cizeta V16T.@ @Take the Dodge Viper GTS police car and stop them all within three minutes.
+event 52 class C1
+car 52 135
+track 52 75 0 2 0
+kind 52 6
+time 52 180.000
+opponent 52 39 7
+opponent 52 71 7
+opponent 52 105 7
+cops 52 3 1 1 1 1 1 1
+beacop 52 3 3
+reward 52 car 135 0 0
+title 52 Pursuit 360 Spider Challenge
+description 52 Wine Country is no place for a race, but these three didn't get the message: a Porsche 911 Turbo, a BMW M3 GTR and a Nismo Skyline GT-R R-Tune.@ @Bring them in with the Ferrari 360 Spider police car within three minutes.
+reward 53 car 116 0 1
+event 54 class B
+car 54 45
+car 54 47
+car 54 68
+car 54 114
+track 54 44 0 2 1
+kind 54 0
+opponents 54 3 3 -1
+cops 54 4 2 1 1 1 1 1
+difficulty 54 7
+reward 54 car 114 0 1
+title 54 Fall Winds Supercar Race
+description 54 Two laps of Fall Winds II, with Lamborghini, Pagani and Saleen on the grid.@ @The cops are sending their best units, and they won't wait for the race to finish.
+event 55 class B
+car 55 131
+track 55 68 0 2 0
+kind 55 6
+time 55 210.000
+opponent 55 68 7
+opponent 55 114 8
+opponent 55 109 7
+cops 55 3 2 1 1 1 1 1
+beacop 55 3 3
+reward 55 car 131 0 0
+title 55 Pursuit Diablo Challenge
+description 55 Three supercars are lapping Parkland Curve well over the limit: a Pagani Zonda C12S, a Saleen S7 and a Jaguar XJ220.@ @You have three and a half minutes in the Lamborghini Diablo police car to stop them all.
+event 56 class B
+car 56 23
+car 56 17
+car 56 115
+car 56 110
+track 56 67 0 5 1
+track 56 22 0 2 1
+kind 56 3
+stages 56 3 0
+opponents 56 3 3 -1
+cops 56 4 2 1 1 1 1 1
+difficulty 56 7
+reward 56 car 110 0 1
+title 56 City to Outback Mixed Knockout
+description 56 Five laps of the tight Palm City Street II knock out the slowest car, then the rest race two laps of Outback II.@ @Choose from the Ferrari F50, Porsche Carrera GT, Ford GT Concept and Dodge Viper GTS-R Concept.
+event 57 class B
+car 57 109
+car 57 70
+car 57 47
+track 57 74 0 4 1
+track 57 24 0 2 1
+kind 57 4
+opponents 57 3 3 -1
+cops 57 4 2 1 1 1 1 1
+difficulty 57 7
+reward 57 car 109 0 1
+title 57 Supercar Tournament
+description 57 Two races: four laps of Parkland Curve II and two of Desert Heat II. The best overall finish takes the Tournament.@ @On the grid: the Jaguar XJ220, the Volkswagen W12 Nardo and the Lamborghini Murcielago.
+event 58 class B
+car 58 134
+track 58 25 0 2 1
+kind 58 6
+time 58 240.000
+opponent 58 115 8
+opponent 58 110 8
+opponent 58 17 7
+opponent 58 70 7
+cops 58 3 2 1 1 1 1 1
+beacop 58 3 3
+reward 58 car 134 0 0
+title 58 Pursuit F50 Challenge
+description 58 Four of the fastest cars in the country are loose on Outback II: a Ford GT Concept, a Dodge Viper GTS-R Concept, a Porsche Carrera GT and a Volkswagen W12 Nardo.@ @Catch all four within four minutes in the Ferrari F50 police car.
+event 60 class A
+car 60 7
+car 60 9
+car 60 5
+track 60 70 0 3 1
+track 60 15 0 5 1
+track 60 73 0 2 1
+track 60 11 0 5 1
+kind 60 4
+opponents 60 3 3 -1
+cops 60 5 2 1 1 1 1 1
+difficulty 60 8
+reward 60 track 73 1 0 1
+title 60 Supercar Series III
+description 60 Four races - Canyon Circuit II, National Forest II, Wine Country II and Coastal Parklands II - for the fastest cars on the road: the McLaren F1, the F1 LM and the Mercedes-Benz CLK-GTR.@ @Shorter than the full Supercar Series, but every bit as hard.
+reward 61 track 67 0 0 1
+event 62 class A
+car 62 7
+car 62 5
+car 62 139
+car 62 9
+track 62 41 0 3 1
+track 62 25 0 4 1
+track 62 62 0 3 1
+track 62 21 0 4 1
+kind 62 3
+stages 62 3 3 3 0
+opponents 62 4 3 -1
+cops 62 5 2 1 1 1 1 1
+difficulty 62 8
+reward 62 track 67 1 0 1
+title 62 Ultimate Mixed Knockout
+description 62 Five A-class cars, three Race Knockouts and a final duel. Fall Winds II, Outback II and Palm City Island II trim the field one car at a time; the last two settle it at Desert Heat II.@ @The cops will be out in full force for every round.
+event 63 class A
+car 63 5
+car 63 9
+car 63 139
+track 63 71 0 3 1
+track 63 77 0 5 1
+track 63 31 0 3 1
+track 63 75 0 2 0
+kind 63 4
+opponents 63 3 3 -1
+cops 63 5 2 1 1 1 1 1
+difficulty 63 8
+reward 63 track 70 0 0 1
+title 63 Endurance Tournament
+description 63 Four races and a lot of distance: Canyon Circuit II, National Forest II, Ancient Ruins II and Wine Country. Pace yourself - the cops get busier as the miles add up.@ @Choose the Mercedes-Benz CLK-GTR, the McLaren F1 LM or the Ford GT90.

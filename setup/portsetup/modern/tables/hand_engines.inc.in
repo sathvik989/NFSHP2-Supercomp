@@ -1,0 +1,23 @@
+// (the setup) made from templates/hand_hand_engines.inc.in with the player's discs (portsetup/modern/rows.py): cars 67, 68, 70, 71, 113
+constexpr EngineFigures kGt3Engine = {950.0f, 8000.0f, 8600.0f,
+                                      {@@67:curve1000:.1f@@f, @@67:curve1500:.1f@@f, @@67:curve2000:.1f@@f, @@67:curve2500:.1f@@f, @@67:curve3000:.1f@@f, @@67:curve3500:.1f@@f, @@67:curve4000:.1f@@f, @@67:curve4500:.1f@@f, @@67:curve5000:.1f@@f, @@67:curve5500:.1f@@f, @@67:curve6000:.1f@@f, @@67:curve4000:.1f@@f, @@67:curve4000:.1f@@f, @@67:curve7500:.1f@@f, @@67:curve8000:.1f@@f},
+                                      @@67:final:.3f@@f, {@@67:gear0:.3f@@f, @@67:gear1:.3f@@f, @@67:gear2:.3f@@f, @@67:gear3:.3f@@f, @@67:gear4:.3f@@f, @@67:gear5:.3f@@f}, @@67:ps:.1f@@f};
+// car 68, the Pagani Zonda C12S: Gran Turismo 3's pg0002 (gt3tool car: V12 7010 cc, @@68:ps:d@@ PS at 5550, @@68:curve4000:.1f@@ kgfm at 4100; its
+// curve to @@68:g4.revlimit:d@@ rpm, 7500 / 8000 on its last slope; 6 speeds GT3's). The final drive is not GT3's @@68:final:.3f@@ (its stock close
+// box: on NFS's 0.345 m tyre 6th ran out at 164 mph on the limiter, the lead's R1 2026-11-10 20:54, "the gearing is
+// wrong"): 2.64, so 6th at the @@68:g4.revlimit:d@@ rpm redline is ~320 km/h (199 mph), the real car's top speed
+constexpr EngineFigures kZondaEngine = {900.0f, @@68:g4.revlimit:.1f@@f, 7500.0f,
+                                        {@@68:curve1000:.1f@@f, @@68:curve1500:.1f@@f, @@68:curve2000:.1f@@f, @@68:curve2500:.1f@@f, @@68:curve3000:.1f@@f, @@68:curve3500:.1f@@f, @@68:curve4000:.1f@@f, @@68:curve4500:.1f@@f, @@68:curve5000:.1f@@f, @@68:curve3500:.1f@@f, @@68:curve6000:.1f@@f, @@68:curve6500:.1f@@f, @@68:curve7000:.1f@@f, 27.0f, 14.7f},
+                                        2.64f, {@@68:gear0:.3f@@f, @@68:gear1:.3f@@f, @@68:gear2:.3f@@f, @@68:gear3:.3f@@f, @@68:gear4:.3f@@f, @@68:gear5:.3f@@f}, @@68:ps:.1f@@f};
+// car 71, the BMW M3 GTR (the road "Strassenversion", '03: the lead, 2026-11-11, after the race car's lamps did not fit its
+// body): Gran Turismo 4's ENGINE en_m3_gtr_str_03_a (@@71:ps:d@@ PS, @@71:curve4500:.1f@@ kgfm; its torque points 1000 .. @@71:revlimit:d@@ rpm by 500, x 0.01
+// kgfm; 7000: @@71:curve7000:.1f@@ = @@71:ps:d@@ PS), GEAR ge_m3_gtr_str_03_a (its own 6 speeds @@71:gear0:.3f@@ .. @@71:gear5:.3f@@, final @@71:final:.2f@@)
+// (H108: gt4_import.py: the same curve to @@71:revlimit:d@@ (16 points), the sheet's @@71:ps:d@@ hp = 385.3 PS)
+constexpr EngineFigures kM3GtrEngine = {900.0f, @@71:redline:.1f@@f, @@71:revlimit:.1f@@f,
+    {@@71:curve1000:.2f@@f, @@71:curve1500:.2f@@f, @@71:curve2000:.2f@@f, @@71:curve2500:.2f@@f, @@71:curve3000:.2f@@f, @@71:curve3500:.2f@@f, @@71:curve4000:.2f@@f, @@71:curve4500:.2f@@f, @@71:curve5000:.2f@@f, @@71:curve5500:.2f@@f, @@71:curve6000:.2f@@f, @@71:curve6500:.2f@@f, @@71:curve7000:.2f@@f, @@71:curve7500:.2f@@f, @@71:curve8000:.2f@@f, @@71:curve8500:.2f@@f},
+    @@71:final:.3f@@f, {@@71:gear0:.3f@@f, @@71:gear1:.3f@@f, @@71:gear2:.3f@@f, @@71:gear3:.3f@@f, @@71:gear4:.3f@@f, @@71:gear5:.3f@@f}, 385.3f, @@71:gear4:.1f@@f, 6, 16};
+// car 113, the Mercedes-Benz 190 E @@113:gear1:.1f@@-16 Evolution II (H108, the lead 2026-11-17: GT4 _190e_evo2_91 / mbnz0015, class E, D2 since 2026-12-13;
+// scripts/gt4_import.py): GT4's ENGINE (@@113:ps:d@@ PS, @@113:curve5000:.1f@@ kgfm, redline @@113:redline:d@@) and GEAR (5 speeds, final @@113:final:.2f@@), the sheet's @@113:ps:d@@ hp
+constexpr EngineFigures k190EvoEngine = {900.0f, @@113:redline:.1f@@f, 8100.0f,
+    {@@113:curve1000:.2f@@f, @@113:curve1500:.2f@@f, @@113:curve2000:.2f@@f, @@113:curve2500:.2f@@f, @@113:curve3000:.2f@@f, @@113:curve3500:.2f@@f, @@113:curve4000:.2f@@f, @@113:curve4500:.2f@@f, @@113:curve5000:.2f@@f, @@113:curve5500:.2f@@f, @@113:curve6000:.2f@@f, @@113:curve6500:.2f@@f, @@113:curve7000:.2f@@f, @@113:curve7500:.2f@@f, @@113:curve8000:.2f@@f, @@113:curve8500:.2f@@f},
+    @@113:final:.3f@@f, {@@113:gear0:.3f@@f, @@113:gear1:.3f@@f, @@113:gear2:.3f@@f, @@113:gear3:.3f@@f, @@113:gear4:.3f@@f, 0.000f}, 238.3f, @@113:gear4:.1f@@f, 5, 16};

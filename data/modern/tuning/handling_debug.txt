@@ -1,0 +1,4 @@
+mustang.front.force = 1.16
+mustang.rear.dynamic = 1.0141
+mustang.rear.force = 1.09
+mustang.rear.slip_angle = 1.115

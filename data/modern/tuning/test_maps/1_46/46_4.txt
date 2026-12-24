@@ -1,0 +1,11 @@
+# The lighting studio (H159): what is off its default on this track. Saved while the game runs: it changes at once
+reflect_brightness 80
+reflect_contrast 160
+reflect_paint 0
+car_bake 250
+head_light 70
+head_spread 48
+head_spread_fade 100
+head_throw 250
+head_throw_fade 80
+head_on_cars 20

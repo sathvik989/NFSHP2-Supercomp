@@ -1,0 +1,19 @@
+on head 0 0 1 1 1 1
+on tail 0 0 1 1 1 1
+on fog 0 0 1 1 1 1
+on semi 0 0 1 1 1 1
+level semi 0.75
+reverse @0
+reverse @1
+head @2
+head @3
+tail @4
+brake @4
+tail @6
+brake @6
+tail @8
+brake @8
+fog 0.5640 0.1898 -2.0935
+fog -0.5640 0.1898 -2.0935
+semi 0.6325 0.4989 -2.1123
+semi -0.6325 0.4989 -2.1123
