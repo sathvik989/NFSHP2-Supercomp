@@ -35,6 +35,7 @@ import struct
 import sys
 import zlib
 
+from .. import core
 from ..core import Step, StepError
 from . import errors
 
@@ -653,6 +654,8 @@ class CarData(Step):
     name = 'Make the added cars\' damage and lights (Modern mode)'
 
     def run(self, cfg, log, progress, cancelled):
+        if core.in_scripts_python(self, cfg, log, progress, cancelled):   # (numpy: the scripts' Python, 2026-12-25)
+            return
         from . import cars, layout
         cars.use_tools_python(cfg)
         exports = layout.exports(cfg)

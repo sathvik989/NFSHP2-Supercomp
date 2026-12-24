@@ -29,6 +29,7 @@ import shutil
 import sys
 import types
 
+from .. import core
 from ..core import Step, StepError
 from . import errors
 from .nfsdisc import Archive
@@ -217,6 +218,8 @@ class PoliceSkins(Step):
     name = 'Make the police skins (Modern mode)'
 
     def run(self, cfg, log, progress, cancelled):
+        if core.in_scripts_python(self, cfg, log, progress, cancelled):   # (numpy / Pillow: the scripts' Python)
+            return
         from . import layout
         d = cfg.disc('main')
         if not d:

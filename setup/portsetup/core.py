@@ -24,6 +24,8 @@ FOLDERS = ('ISO', 'Mods', 'Output')
 # S the setup itself, D discs, T tools, N downloads, B the build, L the launcher. Never reuse or renumber a code.
 ERRORS = {
     'S000': ('Stopped', 'The setup was stopped. Start it again; finished steps are skipped.'),
+    'P610': ('The PS5 kit is missing', 'This download has no PS5 kit for building the PS5 package on this system: untick the PS5 package, or build it on Linux.'),
+    'P611': ('The PS5 kit is damaged', 'It does not match this setup version: download the setup again.'),
     'S001': ('Unexpected error', 'Something unexpected went wrong. Please share the log file.'),
     'D101': ('The required disc is missing', 'Put the disc image (.iso) of SLUS-20362 into the ISO folder.'),
     'D102': ('A disc image could not be read', 'Make the disc image again (a plain .iso) and replace the file.'),
@@ -83,6 +85,49 @@ FROZEN = bool(getattr(sys, 'frozen', False))
 PY = [sys.executable, '--python'] if FROZEN else [sys.executable or 'python3']
 PY_PATH = []   # folders every script's Python also searches (windows.UsePython: the setup's own source, for -m portsetup...)
 PY_MINOR = None   # (2026-12-25) the scripts' Python's 3.x once use_python switched to it (cars.wheels: their numpy / Pillow)
+
+
+def in_scripts_python(step, cfg, log, progress, cancelled):
+    """(2026-12-25, the AppImage test: "NumPy is needed for the added cars' damage" - the setup's own Python is not the
+    scripts' and cannot load their numpy / Pillow) a step whose code needs them runs in the scripts' Python, as a child
+    (portsetup.stepproc: this step and these settings), its lines passed on. True when it ran there; False when this
+    process is that Python already (no switch made, or this is the child): the step then runs here."""
+    import json
+    import subprocess
+    from dataclasses import asdict
+    if PY_MINOR is None or os.environ.get('PORTSETUP_CHILD') == '1':
+        return False
+    from . import procs as procs_m
+    env = child_env()
+    env['PORTSETUP_CHILD'] = '1'
+    log('(in the scripts\' Python: %s)' % step.name)
+    p = subprocess.Popen([*PY, '-m', 'portsetup.stepproc'], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT, text=True, errors='replace', env=env, **procs_m.group())
+    p.stdin.write(json.dumps({'module': type(step).__module__, 'cls': type(step).__name__, 'cfg': asdict(cfg)}))
+    p.stdin.close()
+    failed, tail = None, []
+    try:
+        for line in p.stdout:
+            line = line.rstrip('\n')
+            if line.startswith('@@progress '):
+                progress(float(line.split()[1]))
+            elif line.startswith('@@error '):
+                failed = json.loads(line[8:])
+            else:
+                log(line)
+                tail = (tail + [line])[-20:]
+            if cancelled():
+                raise StepError('S000')
+        code = p.wait()
+    finally:
+        if p.poll() is None:
+            procs_m.stop(p)
+        p.stdout.close()
+    if failed:
+        raise StepError(*failed)
+    if code != 0:
+        raise StepError('B402', '%s failed (exit code %d). The last lines:\n%s' % (step.name, code, '\n'.join(tail)))
+    return True
 
 
 def use_python(exe, *path, minor=12):
