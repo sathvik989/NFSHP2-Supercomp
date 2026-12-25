@@ -305,12 +305,15 @@ void make_stock_rims(ps2::Cpu &c, std::uint32_t self) {
     const char *gt_rim = native::gt3_body::default_rim(own);
     const std::string own_file = gt_rim ? picture_file(*gt_rim ? gt_rim : "bbs_002w") : picture_file("nfs_" + type_name(own));
     g_rims.push_back({full_name(c, own), "", "car:", "car:", own_file});
-    own_badge(own, g_rims.back(), false);  // (its own rim's picture on the tile, the car's own logo at the top)
+    // (its own rim's picture on the tile, the car's own logo at the top; the lead, 2026-12-26: a stock rim GT4 has no picture for - bmw_0008,
+    // bmw_0012, hond0086, lotu0007, pgni0001..4, tvr_0002 - shows the car's own badge on its tile, as its car-select tile)
+    own_badge(own, g_rims.back(), own_file.empty());
     for (const OwnRims &o : kOwnRims)
         if (o.type == own)
             for (int k = 0; k < 4 && o.ids[k]; ++k) {
-                g_rims.push_back({o.names[k], o.ids[k], "car:", "car:", picture_file(o.ids[k] + 4)});
-                own_badge(own, g_rims.back(), false);
+                const std::string f = picture_file(o.ids[k] + 4);
+                g_rims.push_back({o.names[k], o.ids[k], "car:", "car:", f});
+                own_badge(own, g_rims.back(), f.empty());
             }
     const auto key = [&](const std::string &n) {
         const std::string base = n.size() > 2 && n.compare(n.size() - 2, 2, "HP") == 0 ? n.substr(0, n.size() - 2) : n;
