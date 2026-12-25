@@ -72,6 +72,10 @@ for _car in GT:
     cop_skin.BODIES[_car] = (lambda c: lambda: gt(c)[3])(_car)
 
 
+# the cars whose ground is a skin of their own (cop_skin: the 360 Spider's black SPIDER_SKIN5): the page cannot draw it, so their
+# skin is always put together by recompose at a save
+OWN_GROUND = {'SPIDER'}
+
 # the layout of a re-laid skin (gt_cop_atlas.nfs_layout): a page opened on an older one may not save over it
 LAYOUT = 2
 
@@ -538,4 +542,11 @@ def save(body):
         print('[livery]', gt_body(car))
     for k in [k for k in _c if k[:2] == ('base', car)]:
         del _c[k]
+    # (2026-12-25, the lead: the 360 Spider's cop skin black in the game - "the second time"): the page cannot draw a car whose
+    # ground is its own skin (the 360: SPIDER_SKIN5) and sent an all-black picture (the save of 2026-12-22 22:27). Such a car's skin is
+    # always put together here from what was just saved (recompose: the ground, the paint layer, the decals), and so is any car
+    # whose picture came in all black
+    if car in OWN_GROUND or max(hi for _lo, hi in big.getextrema()) == 0:
+        recompose(car)
+        print('[livery] %s: the skin put together from the saved livery (its own ground / the page\'s picture was all black)' % car)
     return f'saved: {car}_COP_SKIN1.rgba ({big.width} x {big.height}), the roof bar ({opts.get("source", "LAMBOCOP")}), {len(cuts)} text boxes - the game shows it at its next start'

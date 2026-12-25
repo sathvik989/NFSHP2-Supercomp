@@ -1144,6 +1144,41 @@ class HandCars(Step):
         write_stamp(exports(cfg, '.hand_done'), STAMP)
 
 
+class TestMapBakes(Step):
+    """(the lead 2026-12-25: "ship them compressed like the auto snow") the test maps' baked lighting and shadows, ours, shipped
+    (data/modern/test_map_bakes.tar.xz + test_map_bakes.json, each file's SHA-256): unpacked into data/bakes/ (looks/<look>/,
+    shadows/) where the game reads them (paths::data("bakes/looks")); without them the test maps show EA's lighting."""
+    name = 'Put the test maps\' baked lighting in place'
+
+    def pack(self, cfg):
+        return os.path.join(cfg.source, 'data', 'modern', 'test_map_bakes.tar.xz')
+
+    def done(self, cfg):
+        return not os.path.isfile(self.pack(cfg)) or stamp_ok(os.path.join(cfg.output, 'data', 'bakes', '.bakes_done'), STAMP + ' ' + md5_of(self.pack(cfg)))
+
+    def run(self, cfg, log, progress, cancelled):
+        import json
+        import tarfile
+        with open(os.path.join(cfg.source, 'data', 'modern', 'test_map_bakes.json')) as f:
+            shas = json.load(f)
+        out = os.path.join(cfg.output, 'data', 'bakes')
+        with tarfile.open(self.pack(cfg), 'r:xz') as t:
+            for m in t.getmembers():
+                parts = m.name.split('/')
+                if not m.isfile() or m.name not in shas or '..' in parts or '\\' in m.name or parts[0] not in ('looks', 'shadows'):
+                    raise errors.fail('M727', 'test_map_bakes.tar.xz: %s is not in its list' % m.name)
+                data = t.extractfile(m).read()
+                if hashlib.sha256(data).hexdigest() != shas[m.name]:
+                    raise errors.fail('M727', 'test_map_bakes.tar.xz: %s is not the shipped file' % m.name)
+                target = os.path.join(out, *parts)
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                with open(target + '.tmp', 'wb') as f:
+                    f.write(data)
+                os.replace(target + '.tmp', target)
+        log('the test maps\' bakes: %d files' % len(shas))
+        write_stamp(os.path.join(out, '.bakes_done'), STAMP + ' ' + md5_of(self.pack(cfg)))
+
+
 class Afterfire(Step):
     """(the lead 2026-12-25: the backfire did not work in the PS5 version) Gran Turismo 4's afterfire - its flame, glow and two
     sounds - for the backfire (scripts/gt4_afterfire.py -> exports/backfire/afterfire.bin; without it the game has no backfire).
@@ -1159,6 +1194,25 @@ class Afterfire(Step):
         if not os.path.isfile(exports(cfg, os.path.join('backfire', 'afterfire.bin'))):
             raise errors.fail('M729', 'gt4_afterfire.py made no exports/backfire/afterfire.bin')
         write_stamp(exports(cfg, '.afterfire_done'), STAMP + ' mix1')
+
+
+class Exhausts(Step):
+    """(the lead 2026-12-25: "while porting the evo I think we forgot its exhaust flame placement from GT4") Gran Turismo 4's own exhaust ends for every
+    GT4 car body (scripts/gt4_exhausts.py -> exports/<code>/exhaust.txt; the backfire's flames come out of them - without the file a car's flames come out
+    of the pipes of the game's car it is built on). A step of its own: the cars are not made again for it."""
+    name = 'Place the GT4 cars\' exhaust flames'
+
+    def done(self, cfg):
+        return stamp_ok(exports(cfg, '.exhausts_done'), STAMP + ' exhausts1')
+
+    def run(self, cfg, log, progress, cancelled):
+        # (every body: the retail volume's cars, then the Spec II volume's - as their imports read them; a body the volume has not is passed over)
+        tc.run([*core.PY, os.path.join(scripts(cfg), 'gt4_exhausts.py')], env(cfg), log, cancelled, 'gt4_exhausts.py', cwd=scripts(cfg))
+        if os.path.isdir(work(cfg, 'specii')):
+            e = env(cfg)
+            e['GT4_CAR_VOLUME'] = work(cfg, 'specii')
+            tc.run([*core.PY, os.path.join(scripts(cfg), 'gt4_exhausts.py')], e, log, cancelled, 'gt4_exhausts.py (Spec II)', cwd=scripts(cfg))
+        write_stamp(exports(cfg, '.exhausts_done'), STAMP + ' exhausts1')
 
 
 def edits_dir(cfg):

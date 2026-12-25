@@ -55,6 +55,13 @@
 #include <string>
 #include <vector>
 
+namespace native {
+bool rt_traced_live();  // (gpu_renderer.hpp) ray tracing on and live now
+}
+namespace native::track_editor_menu {
+void add_track_lock(ps2::Cpu &c, std::uint32_t screen);
+}
+
 namespace native::new_tracks {
 
 namespace {
@@ -140,8 +147,11 @@ constexpr NewTrack kNew[] = {
     {81, 41, "Fall Winds", {}, 0, false, "TRACKB81.LZC", 0, 0, 0, false, 0, 41, true},
     {82, 42, "Alpine Trail", {}, 0, false, "TRACKB82.LZC", 0, 0, 0, false, 0, 42, true},
     {83, 43, "Autumn Crossing", {}, 0, false, "TRACKB83.LZC", 0, 0, 0, false, 0, 43, true},
+    // (the lead, 2026-12-25: "add alpine trail's night version") route 45 (Alpine Trail's evening copy) as it is, at night, as Palm City Night on
+    // its sunset: Alpine Trail's fourth time of day (day, evening, snow, night; MENUITEM_4), locked without ray tracing (TRACK_BUILDER.md 15)
+    {84, 45, "Alpine Trail Night", {}, 0, true},
 };
-constexpr int kLastNew = 83;
+constexpr int kLastNew = 84;
 // the number its files carry in track_editor/stitched/ (80: 74's)
 std::string file_number(const NewTrack &t) { return t.file ? std::string(t.file).substr(6, 2) : std::to_string(t.number); }
 constexpr bool has_evening(const NewTrack &t) { return t.base / 10 == 4; }  // (Alpine's layouts: 44 - 46, time of day 4)
@@ -181,7 +191,7 @@ bool loader_geometry(ps2::Cpu &c) {
         for (std::uint32_t k = highest * kEntry; k < static_cast<std::uint32_t>(kLastNew) * kEntry; ++k) ps2::st8(kCopy + k, 0);
         for (const NewTrack &t : kNew) {
             // (cut 2, RELEASE_CUTS.md) the release has no The Lot (72: an alpha file): its row stays empty, as the game's own wiped entry 54, so
-            // no list shows it. Palm City Night (69) stays: Extras' Test Map 4 (the lead, 2026-12-22), left out of the track select by build_list
+            // no list shows it. Palm City Night (69): Palm City's third time of day, locked without ray tracing (night_locked; 2026-12-25, was Extras' Test Map 4)
             if (native::release_build() && t.number == 72) continue;
             const std::uint32_t from = kCopy + static_cast<std::uint32_t>(t.base - 1) * kEntry, to = kCopy + static_cast<std::uint32_t>(t.number - 1) * kEntry;
             for (std::uint32_t k = 0; k < kEntry; ++k) ps2::st8(to + k, ps2::ld8(from + k));
@@ -190,6 +200,9 @@ bool loader_geometry(ps2::Cpu &c) {
             ps2::st8(to + 0x41, static_cast<std::uint8_t>(t.number));  // TrackNumber
             ps2::st8(to + 0x42, static_cast<std::uint8_t>(t.same_as ? t.same_as : t.number));  // SameAsTrackNumber (a layout of its own, or its layout's)
             if (t.night) ps2::st16(to + 0x44, 3);  // TimeOfDay: night (the game's head lamps on)
+            // (the lead, 2026-12-25: "keep the night version under the sunny and sunset variant") listed as a time of day of its base's layout
+            // (65's SameAs: Palm City, 62); without ray tracing it is locked (night_locked: the track select's Locked panel, no race)
+            if (t.night) ps2::st8(to + 0x42, ps2::ld8(from + 0x42));
             // TimeOfDay: the sunset slot (the track select's third choice; the lamps on). Alpine's evening (4) shows the sunset's icon object: its snow in the
             // overcast slot, which Alpine has not (weather.cpp raises it to 2 in the race)
             if (t.snow) ps2::st16(to + 0x44, has_evening(t) ? 1 : 2);
@@ -353,7 +366,7 @@ bool slideshow_texture(ps2::Cpu &c) {
     // (a snow copy chosen: its time of day - the sunset slot - names no picture of that location: its base's time for the call)
     const std::uint32_t tod = ps2::ld32(c.r[4].w[0] + 0x18u), tod_info = tod ? ps2::ld32(tod + 8u) : 0;
     const NewTrack *sn = tod_info ? find(static_cast<std::uint32_t>(static_cast<std::int8_t>(ps2::ld8(tod_info + 0x41u)))) : nullptr;
-    if (sn && !sn->snow) sn = nullptr;
+    if (sn && !sn->snow && !sn->night) sn = nullptr;  // (the night copy too: the game has no night pictures of Palm City, its base's - sunset - shown)
     // (2026-12-16) Alpine's evening, time of day 4: the game has no name for it here (a placeholder behind "Dawn"); its pictures are TRACK41A_SUNSET .., forward
     // only: the day's for the reversed
     const bool dawn = tod_info && static_cast<std::int16_t>(ps2::ld16(tod_info + 0x44u)) == 4;
@@ -361,7 +374,11 @@ bool slideshow_texture(ps2::Cpu &c) {
     const ps2::Cpu saved = c;
     const std::uint16_t own_tod = sn || dawn ? ps2::ld16(tod_info + 0x44u) : 0;
     if (dawn) ps2::st16(tod_info + 0x44u, ps2::ld32(c.r[4].w[0] + 0x0Cu) ? 0u : 2u);
-    if (sn) ps2::st16(tod_info + 0x44u, ps2::ld16(ps2::ld32(kTable) + static_cast<std::uint32_t>(sn->base - 1) * kEntry + 0x44u));
+    if (sn) {
+        const std::uint16_t base_tod = ps2::ld16(ps2::ld32(kTable) + static_cast<std::uint32_t>(sn->base - 1) * kEntry + 0x44u);
+        // (a night copy on Alpine's evening, 4: no name for it here either - the dawn's pictures, as above)
+        ps2::st16(tod_info + 0x44u, base_tod == 4 ? (ps2::ld32(c.r[4].w[0] + 0x0Cu) ? 0u : 2u) : base_tod);
+    }
     const std::uint8_t own = ps2::ld8(info + 0x41u);
     if (t) ps2::st8(info + 0x41u, static_cast<std::uint8_t>(t->base));
     {
@@ -391,6 +408,7 @@ std::uint32_t hash_of(const std::string &text);
 // the screen's menu is built (the FlailerMenu constructor's hook, track_editor_menu.cpp, calls add_tod_item for every
 // screen: only the track select has MENUITEM_2 and TOD_SUNSET), as the main menu's fourth item is made.
 constexpr std::uint32_t kTodItem = native::modern_memory::kReserve + 0xFE00u;  // 0x100: a FlailerTextChunk and its string
+constexpr std::uint32_t kTodItem4 = native::modern_memory::kTrackLockObjects + 0xC00u;  // (the fourth's: past the track select's Locked panel)
 }  // namespace
 void add_tod_item(ps2::Cpu &c, std::uint32_t screen_hash) {
     if (!on() || !screen_hash) return;
@@ -404,34 +422,41 @@ void add_tod_item(ps2::Cpu &c, std::uint32_t screen_hash) {
         c = saved;
     }
     if (!screen) return;
-    const std::uint32_t head = screen + 0x20, want = hash_of("MENUITEM_3");
+    const std::uint32_t head = screen + 0x20;
     std::uint32_t item2 = 0;
-    bool icon = false, has3 = false;
+    bool icon = false, has3 = false, has4 = false;
     for (std::uint32_t o = ps2::ld32(head), n = 0; o && o != head && n < 1024; o = ps2::ld32(o), ++n) {
         const std::uint32_t h = ps2::ld32(o + 0x08);
         if (h == hash_of("MENUITEM_2")) item2 = o;
         icon = icon || h == hash_of("TOD_SUNSET");
-        has3 = has3 || h == want;
+        has3 = has3 || h == hash_of("MENUITEM_3");
+        has4 = has4 || h == hash_of("MENUITEM_4");
     }
-    if (!item2 || !icon || has3) return;
-    for (std::uint32_t k = 0; k < 0x100; ++k) ps2::st8(kTodItem + k, k < 0x64 ? ps2::ld8(item2 + k) : 0);
-    ps2::st32(kTodItem + 0x08, want);
-    const char kName[] = "MENUITEM_3";
-    for (std::uint32_t k = 0; k < 24; ++k) ps2::st8(kTodItem + 0x10 + k, k < sizeof kName ? static_cast<std::uint8_t>(kName[k]) : 0);
-    ps2::st32(kTodItem + 0x2C, 0);  // pFlailerStrip: its own, made when it is first drawn
-    ps2::st8(kTodItem + 0x2B, 1);   // DirtyFlag
-    ps2::st32(kTodItem + 0x34, std::bit_cast<std::uint32_t>(std::bit_cast<float>(ps2::ld32(item2 + 0x34)) + 50.0f));  // TopLeftY
-    ps2::st32(kTodItem + 0x60, kSnowText);  // LanguageID
-    const std::uint32_t last = ps2::ld32(head + 4);
-    ps2::st32(kTodItem, head), ps2::st32(kTodItem + 4, last);
-    ps2::st32(last, kTodItem), ps2::st32(head + 4, kTodItem);
-    ps2::st16(screen + 0x1C, static_cast<std::uint16_t>(ps2::ld16(screen + 0x1C) + 1));  // NumObjects
-    std::fprintf(stderr, "[tracks] track select: a third time-of-day name (MENUITEM_3) added to the screen\n");
+    if (item2 && icon) native::track_editor_menu::add_track_lock(c, screen);  // (the Locked panel: Night without ray tracing)
+    if (!item2 || !icon) return;
+    // (2026-12-25, Alpine Trail Night: a layout of four times of day - day, evening, snow, night) a fourth, MENUITEM_4, one more row lower
+    const auto add = [&](std::uint32_t at, const char *name, float below) {
+        for (std::uint32_t k = 0; k < 0x100; ++k) ps2::st8(at + k, k < 0x64 ? ps2::ld8(item2 + k) : 0);
+        ps2::st32(at + 0x08, hash_of(name));
+        for (std::uint32_t k = 0; k < 24; ++k) ps2::st8(at + 0x10 + k, k < std::strlen(name) ? static_cast<std::uint8_t>(name[k]) : 0);
+        ps2::st32(at + 0x2C, 0);  // pFlailerStrip: its own, made when it is first drawn
+        ps2::st8(at + 0x2B, 1);   // DirtyFlag
+        ps2::st32(at + 0x34, std::bit_cast<std::uint32_t>(std::bit_cast<float>(ps2::ld32(item2 + 0x34)) + below));  // TopLeftY
+        ps2::st32(at + 0x60, kSnowText);  // LanguageID
+        const std::uint32_t last = ps2::ld32(head + 4);
+        ps2::st32(at, head), ps2::st32(at + 4, last);
+        ps2::st32(last, at), ps2::st32(head + 4, at);
+        ps2::st16(screen + 0x1C, static_cast<std::uint16_t>(ps2::ld16(screen + 0x1C) + 1));  // NumObjects
+        std::fprintf(stderr, "[tracks] track select: a time-of-day name (%s) added to the screen\n", name);
+    };
+    if (!has3) add(kTodItem, "MENUITEM_3", 50.0f);
+    if (!has4) add(kTodItem4, "MENUITEM_4", 100.0f);
 }
 namespace {
 bool g_reentry_tod = false;
 std::uint32_t g_sunset_texture = 0;
 std::atomic<int> g_selected{0};  // the track select's current track (its layout's number), as TODMenuManager::SetCurrentTrack last got it
+std::uint32_t g_current = 0;      // its SelectableTrack (CurrentTimeOfDay +0x18: the chosen time of day's TimeOfDayTrack, its row +8)
 }  // namespace
 
 // The track select's spinning 3D map of a new track (the lead 2026-12-12: "adjust the 3d spinning maps of the track
@@ -515,6 +540,7 @@ bool tod_menu(ps2::Cpu &c) {
     if (!info) return true;
     const int layout = static_cast<std::int8_t>(ps2::ld8(info + 0x41u));
     g_selected.store(layout, std::memory_order_relaxed);  // (mini_mesh: the track whose 3D map is drawn)
+    g_current = current;  // (night_locked: the chosen time of day, read each frame)
     bool snow = false, evening = false;
     for (const NewTrack &t : kNew)
         if (t.snow && t.same_as == layout) snow = true, evening = has_evening(t);
@@ -568,6 +594,27 @@ bool tod_menu(ps2::Cpu &c) {
             if (ps2::ld8(row) && static_cast<std::int8_t>(ps2::ld8(row + 0x42)) == layout && ++n >= 3) third = true;
         }
         if (!third) guest_call(game::FlailerSetVisibility, screen_hash, hash_of("MENUITEM_3"), 0);  // FLAILER_OBJECT_INVISIBLE
+        // (2026-12-25) a layout with the night copy (Palm City: Sunny / Sunset / Night): the names in the list's order, as the snow's above (the
+        // game counts them by the time of day's number; the icons go by the list - its own TOD_NIGHT for the third)
+        bool night = false;
+        for (const NewTrack &t : kNew)
+            if (t.night && ps2::ld32(kTable) == kCopy && static_cast<std::int8_t>(ps2::ld8(kCopy + static_cast<std::uint32_t>(t.number - 1) * kEntry + 0x42)) == layout) night = true;
+        for (std::uint32_t k = 0, item = 0, table = ps2::ld32(kTable); night && k < ps2::ld32(kHighest); ++k) {
+            const std::uint32_t row = table + k * kEntry;
+            if (!ps2::ld8(row + 0x40) || static_cast<std::int8_t>(ps2::ld8(row + 0x42)) != layout) continue;
+            const int tod = static_cast<std::int16_t>(ps2::ld16(row + 0x44));
+            if (tod >= 0 && tod < 5)
+                guest_call(game::FlailerSetLanguageID, screen_hash, hash_of(("MENUITEM_" + std::to_string(++item)).c_str()), ps2::ld32(game::TimeOfDayNames + 4u * static_cast<std::uint32_t>(tod)));
+        }
+    }
+    // (2026-12-25) the fourth name (ours, add_tod_item): shown only on a layout of four times of day (Alpine Trail: day, evening, snow, night)
+    {
+        int rows = 0;
+        for (std::uint32_t k = 0, table = ps2::ld32(kTable); k < ps2::ld32(kHighest); ++k) {
+            const std::uint32_t row = table + k * kEntry;
+            if (ps2::ld8(row) && static_cast<std::int8_t>(ps2::ld8(row + 0x42)) == layout) ++rows;
+        }
+        guest_call(game::FlailerSetVisibility, screen_hash, hash_of("MENUITEM_4"), rows >= 4 ? 1u : 0u);
     }
     return true;
 }
@@ -809,6 +856,17 @@ bool racing_new_track() { return on() && find(ps2::ld32(game::TheRaceParameters)
 bool racing_snow_track() {
     const NewTrack *t = on() ? find(ps2::ld32(game::TheRaceParameters)) : nullptr;
     return t && t->snow;
+}
+
+// (the lead, 2026-12-25: "the same lock popup as the test maps to lock the track and tell the player to enable RT") the track select's
+// chosen time of day is the night copy and ray tracing is not live: its Locked panel shown, the race not started (track_editor_menu.cpp)
+bool night_locked() {
+    if (!on() || !g_current || ps2::ld32(game::InGameFlag) || native::rt_traced_live()) return false;
+    const std::uint32_t tod = ps2::ld32(g_current + 0x18u), row = tod ? ps2::ld32(tod + 8u) : 0;
+    const std::uint32_t table = ps2::ld32(kTable);
+    if (!row || row < table || row >= table + static_cast<std::uint32_t>(kLastNew) * kEntry) return false;
+    const NewTrack *t = find(static_cast<std::uint32_t>(static_cast<std::int8_t>(ps2::ld8(row + 0x41u))));
+    return t && t->night;
 }
 
 bool racing_night_track() {

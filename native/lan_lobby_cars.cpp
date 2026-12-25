@@ -261,6 +261,15 @@ void frame(ps2::Cpu &c) {
     for (const Slot &s : g_slots) any = any || s.car;
     if (any && g_frame > g_shown_at + 30) close(c);
     if (!g_going.empty()) sweep(c);
+    // (2026-12-25, the lead's F9: a lobby of one player never showed its car - in show()'s tick the game's rendering flags are never clear, so
+    // a loaded car waited there until another player's car came. Here, where the cars that go end, they are: the loaded car ReInit and shown)
+    if (!g_camera) return;
+    for (Slot &s : g_slots)
+        if (s.car && !s.loaded && rendering_done(c) && call(c, game::CarLoader_IsLoaded, {game::TheCarLoader, s.ride, 0u})) {
+            call(c, game::FrontEndRenderingCar_ReInit, {s.car, s.ride});
+            s.loaded = true;
+            std::fprintf(stderr, "[lan lobby] car %d: loaded (%.1f s)\n", s.type, std::chrono::duration<double>(std::chrono::steady_clock::now() - g_asked_at).count());
+        }
 }
 
 void show(ps2::Cpu &c, const std::vector<Car> &real) {
@@ -358,6 +367,13 @@ void show(ps2::Cpu &c, const std::vector<Car> &real) {
         for (std::uint32_t head = game::TheCarLoader + 0x18u, o = ps2::ld32(head); o && o != head && n < 40; o = ps2::ld32(o), ++n)
             std::fprintf(stderr, " %d/%d(%d %d %d)", static_cast<int>(ps2::ld32(o + 8u)), ps2::ld8(o + 0xDu), ps2::ld8(o + 0x10u), ps2::ld8(o + 0x11u), ps2::ld8(o + 0x12u));
         std::fprintf(stderr, "\n");
+        for (const Slot &s : g_slots)  // (which of the two keeps it unshown: the game's rendering flags, or the loader's answer)
+            if (s.car && !s.loaded) {
+                const bool done = rendering_done(c);
+                std::fprintf(stderr, "[lan lobby] car %d: rendering done %d, the loader says loaded %d\n", s.type, done ? 1 : 0,
+                             static_cast<int>(call(c, game::CarLoader_IsLoaded, {game::TheCarLoader, s.ride, 0u})));
+                break;
+            }
     }
     // whose car each slot holds: a player keeps the slot it had while its car is the same; a player moved up the list (one before it left)
     // takes a slot with its car from further on; a slot nobody claims is dropped, a player without one gets a free slot and a load

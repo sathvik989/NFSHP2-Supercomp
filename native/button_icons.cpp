@@ -5,6 +5,10 @@
 #include <zlib.h>
 
 #include <algorithm>
+#include <memory>
+#include <filesystem>
+#include <array>
+#include <chrono>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -28,6 +32,16 @@ namespace native::button_icons {
 namespace {
 
 constexpr int kScale = 8;  // the picture over the game's (128 x 256 -> 1024 x 2048)
+// (2026-12-25, the lead: a hitch and the sound running dry at the main menu after Start) rows 0 .. n - 1 shared out over the cores: a
+// picture is 1024 x 2048 texels sampled one by one (~100 ms on one core, the render thread waiting for it); now a few ms
+template <class F> void each_row(int n, const F &row) {
+    const int k = std::clamp(static_cast<int>(std::thread::hardware_concurrency()) - 2, 1, 8);
+    if (k <= 1 || n < 64) { for (int y = 0; y < n; ++y) row(y); return; }
+    std::vector<std::thread> threads;
+    for (int t = 1; t < k; ++t) threads.emplace_back([&, t] { for (int y = n * t / k; y < n * (t + 1) / k; ++y) row(y); });
+    for (int y = 0; y < n / k; ++y) row(y);
+    for (std::thread &th : threads) th.join();
+}
 
 bool wanted() {
     static const bool on = [] { const char *v = std::getenv("NFS_BUTTON_ICONS"); return !(v && *v == '0'); }();
@@ -155,6 +169,7 @@ std::string key_icon(std::string name) {
     return "keyboard_" + name + "_outline";
 }
 
+void preload_finals();
 std::string icons_folder() {
     static const std::string folder = [] {
         std::vector<std::string> tries;
@@ -170,6 +185,8 @@ std::string icons_folder() {
         std::fprintf(stderr, "[icons] no button icons (resources/button_icons): the game's own button pictures\n");
         return std::string();
     }();
+    static std::once_flag read_ahead;  // (the finished pictures read while the game boots: preload_finals)
+    if (!folder.empty()) std::call_once(read_ahead, preload_finals);
     return folder;
 }
 
@@ -230,7 +247,7 @@ void add_mips(panel_skins::Swap &s, int w0, int h0) {
         const int pw = s.width.back(), ph = s.height.back(), w = pw / 2, h = ph / 2;
         const std::vector<std::uint8_t> &a = s.sharp.back();
         std::vector<std::uint8_t> b(static_cast<std::size_t>(w) * h * 4);
-        for (int y = 0; y < h; ++y)
+        each_row(h, [&](int y) {
             for (int x = 0; x < w; ++x) {
                 float acc[4] = {0, 0, 0, 0};
                 for (int dy = 0; dy < 2; ++dy)
@@ -243,6 +260,7 @@ void add_mips(panel_skins::Swap &s, int w0, int h0) {
                 for (int j = 0; j < 3; ++j) q[j] = static_cast<std::uint8_t>(acc[3] > 0 ? std::lround(acc[j] / acc[3]) : 0);
                 q[3] = static_cast<std::uint8_t>(std::lround(acc[3] / 4));
             }
+        });
         s.width.push_back(w), s.height.push_back(h), s.sharp.push_back(std::move(b));
     }
 }
@@ -286,24 +304,71 @@ struct Made {
     panel_skins::SwapRef swap;
 };
 
-panel_skins::SwapRef make(const DecodedTexture &image, int device) {
-    const int W = image.width * kScale, H = image.height * kScale;
-    Picture game{image.width, image.height, image.rgba};
-    std::vector<std::uint8_t> out(static_cast<std::size_t>(W) * H * 4);
-    // the game's picture, enlarged (what we have no icon for keeps its look)
-    for (int y = 0; y < H; ++y)
-        for (int x = 0; x < W; ++x) {
-            float c[4];
-            sample(game, (x + 0.5f) / kScale, (y + 0.5f) / kScale, c);
-            std::uint8_t *q = &out[(static_cast<std::size_t>(y) * W + x) * 4];
-            for (int k = 0; k < 3; ++k) q[k] = static_cast<std::uint8_t>(std::lround(c[k]));
-            q[3] = static_cast<std::uint8_t>(std::lround(c[3] * 255.0f));
-        }
-    int replaced = 0;
-    // an icon into a cell (cx, cy, cw wide, kCellH tall, in the game's texels): the cell cleared, the icon in a square in its middle
+// (2026-12-25, the lead: "it should be saved as files and free to ship because we made it") the icons' layer of a picture - ours
+// alone: Kenney's icons (CC0) in the font's cells, the rest clear - and the cells it covers, made once and kept as a file
+// (button_icons/made/<name>.bin: "NFBI", w, h, the cells, the RGBA zlib'd). The game's own glyphs (the wheel, ...) are not in
+// it: they come from the game's picture at each start, the only work left there
+struct Layer {
+    int w = 0, h = 0;
+    std::vector<std::array<int, 3>> cells;  // (x, y, width) in the game's texels, kCellH tall
+    std::vector<std::uint8_t> rgba;
+};
+constexpr std::uint32_t kLayerMagic = 0x4942464Eu;  // "NFBI"
+bool read_layer(const std::string &path, Layer &l) {
+    std::FILE *f = std::fopen(path.c_str(), "rb");
+    if (!f) return false;
+    std::vector<std::uint8_t> d;
+    std::uint8_t buf[65536];
+    for (std::size_t n; (n = std::fread(buf, 1, sizeof buf, f)) > 0;) d.insert(d.end(), buf, buf + n);
+    std::fclose(f);
+    const auto u32 = [&](std::size_t at) { std::uint32_t v = 0; if (at + 4 <= d.size()) std::memcpy(&v, &d[at], 4); return v; };
+    if (d.size() < 16 || u32(0) != kLayerMagic) return false;
+    l.w = static_cast<int>(u32(4)), l.h = static_cast<int>(u32(8));
+    const std::uint32_t n = u32(12);
+    std::size_t at = 16;
+    if (n > 256 || at + n * 12u > d.size()) return false;
+    l.cells.resize(n);
+    for (std::uint32_t i = 0; i < n; ++i, at += 12) l.cells[i] = {static_cast<int>(u32(at)), static_cast<int>(u32(at + 4)), static_cast<int>(u32(at + 8))};
+    l.rgba.resize(static_cast<std::size_t>(l.w) * l.h * 4);
+    uLongf len = static_cast<uLongf>(l.rgba.size());
+    return uncompress(l.rgba.data(), &len, d.data() + at, static_cast<uLong>(d.size() - at)) == Z_OK && len == l.rgba.size();
+}
+bool write_layer(const std::string &path, const Layer &l) {
+    std::vector<std::uint8_t> z(compressBound(static_cast<uLong>(l.rgba.size())));
+    uLongf zn = static_cast<uLongf>(z.size());
+    if (compress2(z.data(), &zn, l.rgba.data(), static_cast<uLong>(l.rgba.size()), 6) != Z_OK) return false;
+    const std::string part = path + ".part";
+    std::FILE *f = std::fopen(part.c_str(), "wb");
+    if (!f) return false;
+    const std::uint32_t head[4] = {kLayerMagic, static_cast<std::uint32_t>(l.w), static_cast<std::uint32_t>(l.h), static_cast<std::uint32_t>(l.cells.size())};
+    bool ok = std::fwrite(head, 4, 4, f) == 4;
+    for (const auto &c : l.cells) {
+        const std::uint32_t v[3] = {static_cast<std::uint32_t>(c[0]), static_cast<std::uint32_t>(c[1]), static_cast<std::uint32_t>(c[2])};
+        ok = ok && std::fwrite(v, 4, 3, f) == 3;
+    }
+    ok = ok && std::fwrite(z.data(), 1, zn, f) == zn;
+    ok = std::fclose(f) == 0 && ok;
+    return ok && std::rename(part.c_str(), path.c_str()) == 0;
+}
+// the layer's name: the device's, the keyboard's by the keys it shows (keys.ini: a layout of its own, a file of its own)
+std::string layer_name(int device, bool race) {
+    if (device == 2) return "dualsense";
+    if (device == 1) return "xbox";
+    std::uint32_t hsh = 2166136261u;  // FNV-1a over the keys' names
+    for (const Glyph &g : kGlyphs)
+        for (const char ch : (g.action < 0 ? std::string() : ps2::key_name_for(g.action, race)) + "|") hsh = (hsh ^ static_cast<std::uint8_t>(ch)) * 16777619u;
+    for (const char ch : ps2::key_name_for(kGlyphs[1].action, false)) hsh = (hsh ^ static_cast<std::uint8_t>(ch)) * 16777619u;
+    char name[40];
+    std::snprintf(name, sizeof name, "keyboard_%08x", hsh);
+    return name;
+}
+// the layer made from the icons (the slow part: each icon read and fitted into its cell)
+Layer build_layer(int W, int H, int device, bool race) {
+    Layer l;
+    l.w = W, l.h = H;
+    l.rgba.assign(static_cast<std::size_t>(W) * H * 4, 0);
     const auto put = [&](const Picture &ic, int cx, int cy, int cw) {
-        for (int y = cy * kScale; y < std::min(H, (cy + kCellH) * kScale); ++y)
-            for (int x = cx * kScale; x < std::min(W, (cx + cw) * kScale); ++x) out[(static_cast<std::size_t>(y) * W + x) * 4 + 3] = 0;
+        l.cells.push_back({cx, cy, cw});
         const int side = std::min(kIcon, cw - 2);
         const int bx0 = (cx + (cw - side) / 2) * kScale, by0 = (cy + (kCellH - side) / 2) * kScale;
         const float bw = static_cast<float>(side * kScale), bh = bw;
@@ -314,53 +379,181 @@ panel_skins::SwapRef make(const DecodedTexture &image, int device) {
                 float c[4];
                 sample(ic, (x + 0.5f - ox) / k, (y + 0.5f - oy) / k, c);
                 if (c[3] <= 0) continue;
-                std::uint8_t *q = &out[(static_cast<std::size_t>(y) * W + x) * 4];
+                std::uint8_t *q = &l.rgba[(static_cast<std::size_t>(y) * W + x) * 4];
                 for (int j = 0; j < 3; ++j) q[j] = static_cast<std::uint8_t>(std::lround(c[j]));
                 q[3] = static_cast<std::uint8_t>(std::lround(std::min(1.0f, c[3]) * 255.0f));
             }
     };
-    const auto icon_for = [&](const Glyph &g, bool race) -> const Picture * {
+    const auto icon_for = [&](const Glyph &g, bool keys_race) -> const Picture * {
         if (device == 2) return icon("dualsense", g.dualsense);
         if (device == 1) return icon("xbox", g.xbox);
         if (g.action < 0) return nullptr;
-        const std::string key = ps2::key_name_for(g.action, race);
+        const std::string key = ps2::key_name_for(g.action, keys_race);
         return key.empty() ? nullptr : icon("keyboard", key_icon(key));
     };
-    for (const Glyph &g : kGlyphs) {
-        // (the glyph's cell: the font's 26 x 28, the game draws the whole cell - every icon the same size, the lead: "some
-        // small, some big" when each was fitted to the game's drawing; the font table read 2026-12-24, FRONTEND.md)
-        if (const Picture *ic = icon_for(g, race_keys())) put(*ic, g.x0 / kCellW * kCellW, g.y0 / kCellH * kCellH, kCellW), ++replaced;
-    }
+    // (the glyph's cell: the font's 26 x 28, the game draws the whole cell - every icon the same size, the lead: "some
+    // small, some big" when each was fitted to the game's drawing; the font table read 2026-12-24, FRONTEND.md)
+    for (const Glyph &g : kGlyphs)
+        if (const Picture *ic = icon_for(g, race)) put(*ic, g.x0 / kCellW * kCellW, g.y0 / kCellH * kCellH, kCellW);
     // the menus' Help glyph (Circle with the menus' key) in the picture's free strip (x 104..127, y 0..27): the Controller
     // configuration screens' "Help" hint is drawn from it (hud_layout.cpp, help_glyph) - their list shows the race's keys,
     // and Circle is the horn there (the lead: "why is hint E anyways? I made it H right?")
     if (const Picture *ic = icon_for(kGlyphs[1], false)) put(*ic, kHelpX, 0, kHelpW);
-    if (!replaced) return nullptr;
+    return l;
+}
+// the layer: from the shipped file, else made now and kept (the source tree's / the installed game's button_icons/made)
+std::shared_ptr<const Layer> layer_for(int W, int H, int device, bool race) {
+    static std::mutex m;
+    static std::map<std::string, std::shared_ptr<const Layer>> layers;
+    const std::string name = layer_name(device, race);
+    std::lock_guard lock(m);
+    if (const auto it = layers.find(name); it != layers.end()) return it->second;
+    auto l = std::make_shared<Layer>();
+    const std::string path = icons_folder() + "/made/" + name + ".bin";
+    if (!(read_layer(path, *l) && l->w == W && l->h == H)) {
+        *l = build_layer(W, H, device, race);
+        std::error_code ec;
+        std::filesystem::create_directories(icons_folder() + "/made", ec);
+        std::fprintf(stderr, "[icons] the %s layer made from the icons and %s %s\n", name.c_str(), write_layer(path, *l) ? "kept as" : "NOT kept (no room to write):", path.c_str());
+    }
+    layers[name] = l;
+    return l;
+}
+
+// (2026-12-25) the finished pictures - the layer with the game's own glyphs enlarged in, every mip level - kept as files too
+// (button_icons/made/cache/<name>.pic: "NFBP", the game picture's hash, the levels, the RGBA zlib'd) and read by a thread of
+// their own while the game boots (icons_folder starts it): the main menu's first picture finds them made (it was 70 - 360 ms
+// of the render thread waiting at Start, the sound running dry). Not shipped: the game's glyphs are in them; made at the first run
+constexpr std::uint32_t kFinalMagic = 0x5042464Eu;  // "NFBP"
+struct Final {
+    std::uint32_t hash = 0;
+    panel_skins::SwapRef swap;
+};
+std::mutex g_finals_m;
+std::map<std::string, Final> g_finals;
+std::uint32_t picture_hash(const DecodedTexture &image) {
+    std::uint32_t h = 2166136261u;
+    for (std::size_t i = 0; i < image.rgba.size(); i += 4) {
+        std::uint32_t v;
+        std::memcpy(&v, &image.rgba[i], 4);
+        h = (h ^ v) * 16777619u;
+    }
+    return h ^ static_cast<std::uint32_t>(image.width << 16 | image.height);
+}
+std::string finals_folder() { return icons_folder() + "/made/cache"; }
+void save_final(const std::string &name, std::uint32_t hash, panel_skins::SwapRef swap) {
+    std::thread([name, hash, swap] {
+        std::vector<std::uint8_t> raw;
+        for (const auto &level : swap->sharp) raw.insert(raw.end(), level.begin(), level.end());
+        std::vector<std::uint8_t> z(compressBound(static_cast<uLong>(raw.size())));
+        uLongf zn = static_cast<uLongf>(z.size());
+        if (compress2(z.data(), &zn, raw.data(), static_cast<uLong>(raw.size()), 1) != Z_OK) return;
+        std::error_code ec;
+        std::filesystem::create_directories(finals_folder(), ec);
+        const std::string path = finals_folder() + "/" + name + ".pic", part = path + ".part";
+        std::FILE *f = std::fopen(part.c_str(), "wb");
+        if (!f) return;
+        std::vector<std::uint32_t> head = {kFinalMagic, hash, static_cast<std::uint32_t>(swap->scale), static_cast<std::uint32_t>(swap->sharp.size())};
+        for (std::size_t i = 0; i < swap->sharp.size(); ++i) head.push_back(static_cast<std::uint32_t>(swap->width[i])), head.push_back(static_cast<std::uint32_t>(swap->height[i]));
+        bool ok = std::fwrite(head.data(), 4, head.size(), f) == head.size() && std::fwrite(z.data(), 1, zn, f) == zn;
+        ok = std::fclose(f) == 0 && ok;
+        if (ok && std::rename(part.c_str(), path.c_str()) == 0) std::fprintf(stderr, "[icons] the finished %s picture kept as %s\n", name.c_str(), path.c_str());
+    }).detach();
+}
+bool load_final(const std::string &path, std::string &name, Final &out) {
+    std::FILE *f = std::fopen(path.c_str(), "rb");
+    if (!f) return false;
+    std::vector<std::uint8_t> d;
+    std::uint8_t buf[65536];
+    for (std::size_t n; (n = std::fread(buf, 1, sizeof buf, f)) > 0;) d.insert(d.end(), buf, buf + n);
+    std::fclose(f);
+    const auto u32 = [&](std::size_t at) { std::uint32_t v = 0; if (at + 4 <= d.size()) std::memcpy(&v, &d[at], 4); return v; };
+    if (d.size() < 16 || u32(0) != kFinalMagic) return false;
+    const std::uint32_t levels = u32(12);
+    if (levels == 0 || levels > 16 || d.size() < 16 + levels * 8u) return false;
+    auto s = std::make_shared<panel_skins::Swap>();
+    s->scale = static_cast<int>(u32(8));
+    std::size_t total = 0;
+    for (std::uint32_t i = 0; i < levels; ++i) {
+        s->width.push_back(static_cast<int>(u32(16 + i * 8))), s->height.push_back(static_cast<int>(u32(20 + i * 8)));
+        total += static_cast<std::size_t>(s->width.back()) * s->height.back() * 4;
+    }
+    std::vector<std::uint8_t> raw(total);
+    uLongf len = static_cast<uLongf>(total);
+    const std::size_t at = 16 + levels * 8u;
+    if (uncompress(raw.data(), &len, d.data() + at, static_cast<uLong>(d.size() - at)) != Z_OK || len != total) return false;
+    std::size_t from = 0;
+    for (std::uint32_t i = 0; i < levels; ++i) {
+        const std::size_t n = static_cast<std::size_t>(s->width[i]) * s->height[i] * 4;
+        s->sharp.emplace_back(raw.begin() + static_cast<std::ptrdiff_t>(from), raw.begin() + static_cast<std::ptrdiff_t>(from + n));
+        from += n;
+    }
+    name = std::filesystem::path(path).stem().string();
+    out.hash = u32(4), out.swap = std::move(s);
+    return true;
+}
+void preload_finals() {
+    std::thread([] {
+        const auto started = std::chrono::steady_clock::now();
+        std::error_code ec;
+        int n = 0;
+        for (const auto &e : std::filesystem::directory_iterator(finals_folder(), ec)) {
+            if (e.path().extension() != ".pic") continue;
+            std::string name;
+            Final f;
+            if (!load_final(e.path().string(), name, f)) continue;
+            std::lock_guard lock(g_finals_m);
+            g_finals.try_emplace(name, std::move(f)), ++n;
+        }
+        if (n) std::fprintf(stderr, "[icons] %d finished button pictures read ahead in %.1f ms\n", n, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count());
+    }).detach();
+}
+
+panel_skins::SwapRef make(const DecodedTexture &image, int device) {
+    const auto started = std::chrono::steady_clock::now();
+    const int W = image.width * kScale, H = image.height * kScale;
+    const bool race = race_keys();
+    const std::string name = layer_name(device, race);
+    const std::uint32_t hash = picture_hash(image);
+    {
+        std::lock_guard lock(g_finals_m);
+        if (const auto it = g_finals.find(name); it != g_finals.end() && it->second.hash == hash && it->second.swap) return it->second.swap;
+    }
+    const std::shared_ptr<const Layer> layer = layer_for(W, H, device, race);
+    if (layer->cells.empty()) return nullptr;
+    // which of the game's texels a cell of the layer covers (those are the layer's; the rest the game's picture, enlarged)
+    std::vector<std::uint8_t> covered(static_cast<std::size_t>(image.width) * image.height, 0);
+    for (const auto &c : layer->cells)
+        for (int y = std::max(0, c[1]); y < std::min(image.height, c[1] + kCellH); ++y)
+            for (int x = std::max(0, c[0]); x < std::min(image.width, c[0] + c[2]); ++x) covered[static_cast<std::size_t>(y) * image.width + x] = 1;
+    Picture game{image.width, image.height, image.rgba};
+    std::vector<std::uint8_t> out(static_cast<std::size_t>(W) * H * 4);
+    each_row(H, [&](int y) {
+        const std::size_t row = static_cast<std::size_t>(y) * W * 4;
+        const int gy = y / kScale;
+        for (int x = 0; x < W; ++x) {
+            std::uint8_t *q = &out[row + static_cast<std::size_t>(x) * 4];
+            if (covered[static_cast<std::size_t>(gy) * image.width + x / kScale]) {
+                std::memcpy(q, &layer->rgba[row + static_cast<std::size_t>(x) * 4], 4);
+                continue;
+            }
+            float c[4];
+            sample(game, (x + 0.5f) / kScale, (y + 0.5f) / kScale, c);
+            for (int k = 0; k < 3; ++k) q[k] = static_cast<std::uint8_t>(std::lround(c[k]));
+            q[3] = static_cast<std::uint8_t>(std::lround(c[3] * 255.0f));
+        }
+    });
     auto s = std::make_shared<panel_skins::Swap>();
     s->scale = kScale;
     s->width.push_back(W), s->height.push_back(H), s->sharp.push_back(std::move(out));
-    // its mip levels (2 x 2 boxes, colour by alpha) down to the game's own size
-    while (s->width.back() > image.width && s->height.back() > image.height) {
-        const int pw = s->width.back(), ph = s->height.back(), w = pw / 2, h = ph / 2;
-        const std::vector<std::uint8_t> &a = s->sharp.back();
-        std::vector<std::uint8_t> b(static_cast<std::size_t>(w) * h * 4);
-        for (int y = 0; y < h; ++y)
-            for (int x = 0; x < w; ++x) {
-                float acc[4] = {0, 0, 0, 0};
-                for (int dy = 0; dy < 2; ++dy)
-                    for (int dx = 0; dx < 2; ++dx) {
-                        const std::uint8_t *q = &a[(static_cast<std::size_t>(y * 2 + dy) * pw + x * 2 + dx) * 4];
-                        const float al = q[3];
-                        acc[0] += q[0] * al, acc[1] += q[1] * al, acc[2] += q[2] * al, acc[3] += al;
-                    }
-                std::uint8_t *q = &b[(static_cast<std::size_t>(y) * w + x) * 4];
-                for (int j = 0; j < 3; ++j) q[j] = static_cast<std::uint8_t>(acc[3] > 0 ? std::lround(acc[j] / acc[3]) : 0);
-                q[3] = static_cast<std::uint8_t>(std::lround(acc[3] / 4));
-            }
-        s->width.push_back(w), s->height.push_back(h), s->sharp.push_back(std::move(b));
+    add_mips(*s, image.width, image.height);  // (its mip levels, colour by alpha, down to the game's own size)
+    std::fprintf(stderr, "[icons] the button picture for the %s: %zu glyphs, %d x %d, made in %.1f ms\n", device == 2 ? "DualSense" : device == 1 ? "Xbox pad" : "keyboard",
+                 layer->cells.size(), W, H, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count());
+    {
+        std::lock_guard lock(g_finals_m);
+        g_finals[name] = {hash, s};
     }
-    std::fprintf(stderr, "[icons] the button picture for the %s: %d glyphs, %d x %d\n", device == 2 ? "DualSense" : device == 1 ? "Xbox pad" : "keyboard",
-                 replaced, W, H);
+    save_final(name, hash, s);
     return s;
 }
 
@@ -456,8 +649,13 @@ panel_skins::SwapRef find(const DecodedTexture &image) {
     // the pads' pictures made at once beside the first (they need no keys): the first switch to a pad finds its picture ready
     static std::once_flag ahead;
     std::call_once(ahead, [&image] {
-        std::thread([copy = image] {
-            for (const int device : {1, 2}) {
+        std::thread([copy = image, now = ps2::input_device()] {
+            for (const int device : {now == 1 ? 2 : 1, now == 1 ? 1 : 2}) {  // (the device in use last: it is being made right now beside this)
+                if (device == now) break;
+                {
+                    std::lock_guard lock(m);
+                    if (const auto it = made.find(static_cast<std::uint32_t>(device + 1)); it != made.end() && it->second.swap) continue;
+                }
                 panel_skins::SwapRef s = make(copy, device);
                 std::lock_guard lock(m);
                 Made &e = made[static_cast<std::uint32_t>(device + 1)];

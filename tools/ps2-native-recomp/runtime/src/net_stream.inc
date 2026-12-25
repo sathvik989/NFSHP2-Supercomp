@@ -54,6 +54,16 @@ struct Device {
     double ping_recent = 0, ping_slow = 0;
     std::uint64_t wire_bytes = 0, bundles = 0, thinned = 0;
     std::uint64_t send_failed = 0;  // (the system would not take a packet for it: its own sending line full)
+    // (2026-12-26, the Mac: macOS's Local Network permission refuses an ad-hoc signed app every packet to one machine - "No route to host" - and lets
+    // its broadcasts through; the lobby works by them) a broadcast copy of what goes to this device, to its port on its network, while a packet to it
+    // is refused or it has not shown for 1.5 s that it hears this one (its answers to the pings, its tellings of our bundles)
+    sockaddr_in all{};                    // its network's broadcast address, its port
+    std::int64_t hears_us_ms = 0;  // when it last showed it hears this device (steady clock, ms; 0: never; read and written through std::atomic_ref)
+    std::uint64_t broadcast_copies = 0;
+    bool told_broadcast = false;
+    // (once needed, for the whole session: the Mac refuses packets to it from one machine as well - it heard us only by the copies, and when they
+    // stopped on its first answer it went deaf again, the race never started there; 2026-12-26)
+    bool keep_broadcast = false;  // (set and read on the sending thread)
     Slot slot[kKinds];
     std::vector<Held> held;               // kKinds x kHeld: what came from this device (made at begin, for the session's devices)
     std::uint32_t rx_no = 0, rx_bits = 0; // the newest bundle taken whole from it; bit i: bundle rx_no - i too
@@ -98,6 +108,8 @@ struct State {
     std::mutex queue_lock;
     std::condition_variable queue_ready;
     std::thread sender;
+    int send_errno = 0, send_bytes = 0;  // (the last refused send: the system's reason)
+    std::int64_t start_ms = 0;  // (the session's start, steady clock ms)
     std::uint64_t queue_dropped = 0;
 };
 State &g = *new State;
@@ -114,6 +126,28 @@ void hand_over(const std::uint8_t *data, int bytes, int to = -1) {
         ++g.queue_count;
     }
     g.queue_ready.notify_one();
+}
+std::int64_t now_ms() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+// a packet to device k: to it, and from when that is refused or it has shown no sign of hearing us two seconds into the session, a broadcast copy
+// too, for the rest of the session (Device::all)
+void send_one(int k, const std::uint8_t *data, int bytes) {
+    Device &d = g.d[k];
+    const bool refused = ps2::sock::send_to(g.fd, data, static_cast<std::size_t>(bytes), d.to) < 0;
+    if (refused) ++d.send_failed, g.send_errno = ps2::sock::last_error(), g.send_bytes = bytes;
+    const std::int64_t heard = std::atomic_ref<std::int64_t>(d.hears_us_ms).load(std::memory_order_relaxed);
+    if (!d.all.sin_port) return;
+    if (refused || (!heard && now_ms() - g.start_ms >= 2000)) d.keep_broadcast = true;  // (refused here, or two seconds in and it shows no sign of hearing us)
+    if (!d.keep_broadcast) return;
+    if (ps2::sock::send_to(g.fd, data, static_cast<std::size_t>(bytes), d.all) >= 0) {
+        ++d.broadcast_copies;
+        if (!d.told_broadcast) {
+            d.told_broadcast = true;
+            char at[INET_ADDRSTRLEN] = "?";
+            inet_ntop(AF_INET, &d.all.sin_addr, at, sizeof at);
+            std::fprintf(stderr, "[net] device %d: %s - its packets go as broadcasts too (%s:%u)\n", k + 1,
+                         refused ? "a packet to it refused here" : "it does not hear this device yet", at, ntohs(d.all.sin_port));
+        }
+    }
 }
 void send_loop() {
 #ifdef __APPLE__
@@ -132,7 +166,7 @@ void send_loop() {
             g.queue_first = (g.queue_first + 1) % kQueue, --g.queue_count;
         }
         for (int k = 0; k < g.count; ++k)
-            if (k != g.me && (p.to < 0 || p.to == k) && ps2::sock::send_to(g.fd, p.data, static_cast<std::size_t>(p.bytes), g.d[k].to) < 0) ++g.d[k].send_failed;
+            if (k != g.me && (p.to < 0 || p.to == k)) send_one(k, p.data, p.bytes);
     }
 }
 
@@ -141,24 +175,67 @@ void receive_loop() {
 #ifdef __APPLE__
     pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);  // (as the game's own threads there: a thread with no class may wait on the slow cores)
 #endif
+    // (2026-12-25, the PC host + Mac guest race that never started: "waiting for other players" on both) what reaches this socket, every 2 s
+    // while anything is odd or until the first bundle from every device: datagrams, from where, and why any is passed over
+    std::uint64_t rx = 0, bad_magic = 0, bad_from = 0, short_ = 0, pings = 0, pongs = 0, bundles = 0;
+    char last_from[INET_ADDRSTRLEN] = "-";
+    int last_dev = -1;
+    auto told = std::chrono::steady_clock::now();
+    const auto tell = [&] {
+        const auto now = std::chrono::steady_clock::now();
+        if (now - told < std::chrono::seconds(2)) return;
+        told = now;
+        bool all = true;
+        {
+            std::lock_guard<std::mutex> hold(g.lock);
+            for (int k = 0; k < g.count; ++k) all = all && (k == g.me || g.d[k].joined);
+        }
+        static int quiet_tells = 0;
+        if (all && !bad_magic && !bad_from && ++quiet_tells > 3) return;
+        std::uint64_t failed = 0;
+        for (int k = 0; k < g.count; ++k) failed += g.d[k].send_failed;
+        std::fprintf(stderr, "[net] the race socket (port %u, device %d of %d): %llu datagrams in (last from %s as device %d), %llu not ours (magic), %llu from "
+                     "no device of the session / ourselves, %llu short; pings %llu, answers %llu, bundles %llu; sending refused %llu (the last: error %d %s, %d bytes, socket %d)\n",
+                     ntohs(g.d[g.me].to.sin_port), g.me + 1, g.count, static_cast<unsigned long long>(rx), last_from, last_dev + 1,
+                     static_cast<unsigned long long>(bad_magic), static_cast<unsigned long long>(bad_from), static_cast<unsigned long long>(short_),
+                     static_cast<unsigned long long>(pings), static_cast<unsigned long long>(pongs), static_cast<unsigned long long>(bundles),
+                     static_cast<unsigned long long>(failed), g.send_errno, g.send_errno ? std::strerror(g.send_errno) : "-", g.send_bytes, g.fd);
+        for (int k = 0; k < g.count; ++k) {
+            if (k == g.me) continue;
+            char to[INET_ADDRSTRLEN] = "?";
+            inet_ntop(AF_INET, &g.d[k].to.sin_addr, to, sizeof to);
+            std::fprintf(stderr, "[net]   device %d: sent to %s:%u, %s\n", k + 1, to, ntohs(g.d[k].to.sin_port), g.d[k].joined ? "heard" : "NOT HEARD yet");
+        }
+    };
     while (!g.stop.load(std::memory_order_relaxed)) {
+        tell();
         if (!ps2::sock::wait_readable(g.fd, 50)) continue;
         for (;;) {
-            const long got = ps2::sock::receive(g.fd, b, sizeof b);
-            if (got < 12) break;
+            sockaddr_in who{};
+            const long got = ps2::sock::receive(g.fd, b, sizeof b, &who);
+            if (got < 0) break;
+            ++rx;
+            inet_ntop(AF_INET, &who.sin_addr, last_from, sizeof last_from);
+            if (got < 12) { ++short_; continue; }
             std::uint32_t magic, seq;
             std::memcpy(&magic, b, 4), std::memcpy(&seq, b + 8, 4);
             const int from = b[4], kind = b[5];
-            if (magic != kMagic || from >= g.count || from == g.me) continue;
+            last_dev = from;
+            if (magic != kMagic) { ++bad_magic; continue; }
+            if (from >= g.count || from == g.me) { ++bad_from; continue; }
+            if (kind == kPing) ++pings;
+            else if (kind == kPong) ++pongs;
+            else ++bundles;
             if (kind == kPing && got == 20) {  // answered at once, from this thread: the sender's stamp back to it
                 b[4] = static_cast<std::uint8_t>(g.me), b[5] = static_cast<std::uint8_t>(kPong);
                 // (with this device's clock: the asker works out how far the two clocks are apart - the race clock, clock_ms below)
                 const std::int64_t mine = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
                 std::memcpy(b + 20, &mine, 8);
-                ps2::sock::send_to(g.fd, b, 28, g.d[from].to);
+                send_one(from, b, 28);
                 continue;
             }
             if (kind == kPong && got == 28) {
+                std::atomic_ref<std::int64_t>(g.d[from].hears_us_ms).store(now_ms(), std::memory_order_relaxed);  // (it answered our ping: it hears us)
                 std::int64_t then, theirs;
                 std::memcpy(&then, b + 12, 8), std::memcpy(&theirs, b + 20, 8);
                 const std::int64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -204,6 +281,7 @@ void receive_loop() {
             for (int i = 0; i < b[16] && 17 + 9 * (i + 1) <= static_cast<int>(got); ++i) {
                 const std::uint8_t *t = b + 17 + 9 * i;
                 if (t[0] != g.me) continue;
+                std::atomic_ref<std::int64_t>(d.hears_us_ms).store(now_ms(), std::memory_order_relaxed);  // (it tells of our bundles: it hears us)
                 std::uint32_t newest, bits;
                 std::memcpy(&newest, t + 1, 4), std::memcpy(&bits, t + 5, 4);
                 for (std::uint32_t k = 0; k < 32; ++k) {
@@ -335,6 +413,24 @@ bool begin(const std::string &spec) {
     const int room = 4 << 20;  // (a 16-player race's states for a slow moment: the Mac's own room is small)
     // (little room for sending: on a link that cannot keep up, a state that waits is a state too old - it is dropped at the socket instead)
     ps2::sock::option(g.fd, SOL_SOCKET, SO_RCVBUF, room), ps2::sock::option(g.fd, SOL_SOCKET, SO_SNDBUF, 256 << 10);
+    ps2::sock::option(g.fd, SOL_SOCKET, SO_BROADCAST, 1);
+    {   // each device's broadcast address: the broadcast of this machine's connection on its network (else its /24's)
+        const std::vector<ps2::sock::Link> links = ps2::sock::links();
+        for (int k = 0; k < g.count; ++k) {
+            Device &d = g.d[k];
+            d.all = sockaddr_in{};
+            const std::uint32_t to = ntohl(d.to.sin_addr.s_addr);
+            if (k == g.me || (to >> 24) == 127u) continue;
+            std::uint32_t at = (to & 0xFFFFFF00u) | 0xFFu;
+            for (const ps2::sock::Link &l : links) {
+                const std::uint32_t own = ntohl(l.own.s_addr), b = ntohl(l.broadcast.s_addr);
+                if (!b || b == 0xFFFFFFFFu) continue;
+                const std::uint32_t host = (b ^ (b + 1u)) >> 1;  // (the broadcast's trailing ones: the host part)
+                if (((to ^ own) & ~host) == 0) at = b;            // (the device is on this connection's network)
+            }
+            d.all.sin_family = AF_INET, d.all.sin_port = d.to.sin_port, d.all.sin_addr.s_addr = htonl(at);
+        }
+    }
     for (std::uint32_t &s : g.seq) s = 0;
     g.sent = 0, g.pending_n = 0, g.pictures = 0;
     g.pending.assign(static_cast<std::size_t>(kItems), State::Pending{});
@@ -347,12 +443,13 @@ bool begin(const std::string &spec) {
         d.rx_any = false, d.rx_no = d.rx_bits = 0;
         d.sent_ring.clear();
         if (k < g.count && k != g.me) d.sent_ring.assign(static_cast<std::size_t>(kSentRing), Sent{});
+        std::atomic_ref<std::int64_t>(d.hears_us_ms).store(0, std::memory_order_relaxed), d.broadcast_copies = 0, d.told_broadcast = d.keep_broadcast = false;
         d.bundle_no = 0, d.thin = 1, d.ping_recent = d.ping_slow = 0, d.send_failed = 0, d.wire_bytes = d.bundles = d.thinned = 0;
         for (std::uint32_t &t : d.told) t = 0;
         for (Slot &sl : d.slot) sl.bytes = 0, sl.seq = 0;
         d.joined = false, d.packets = d.late = d.pings = 0, d.ping_sum = d.ping_worst = 0, d.offset[0] = d.offset[1] = 1e300;
     }
-    g.stop = false, g.on = true;
+    g.stop = false, g.on = true, g.start_ms = now_ms();
     g.queue.assign(static_cast<std::size_t>(kQueue), State::Packet{}), g.queue_first = g.queue_count = 0, g.queue_dropped = 0;
     g.thread = std::thread(receive_loop), g.sender = std::thread(send_loop);
     std::fprintf(stderr, "[net] a streamed session of %d devices, this one %d (port %u), its own thread for the network\n", g.count, g.me + 1, ntohs(here.sin_port));

@@ -1578,6 +1578,7 @@ constexpr int kDamageSteps = 15;  // an amount in 15 steps: a mesh each (a hit m
 std::array<std::uint8_t, 32> g_hits{};
 bool g_hit = false;
 TextureRef g_scratches;
+std::mutex g_scratches_mutex;  // (set on the game thread, read by the render thread: scratches())
 // the car being put in: its zones' amounts (g_hits, g_hit: any)
 void read_damage() {
     g_hit = false;
@@ -1593,10 +1594,10 @@ void read_damage() {
         return;
     }
 }
-// the mesh's vertices (one for one the prims') moved to the dents; the scuffed triangles as a strip of their own (entry -1: none)
-void dent(SolidMesh &m, const std::vector<Prim> &prims, int scuff_entry) {
-    StripMesh scuffs;
-    scuffs.entry = scuff_entry;
+// the mesh's vertices (one for one the prims') moved to the dents; each vertex's scuff weight (0 .. 127) in its spare byte where its zone is past half damage:
+// kShader's scuffed() mixes EA's scratches into the paint passes by it (the lead, 2026-12-25: as the snow is; the overlay strip drawn after the passes showed
+// only where a part had no paint layer, OPEN_WORK.md)
+void dent(SolidMesh &m, const std::vector<Prim> &prims) {
     for (std::size_t k = 0; k < prims.size() && k < m.strips.size(); ++k) {
         StripMesh &st = m.strips[k];
         const std::vector<std::uint32_t> &dents = prims[k].dents;
@@ -1605,37 +1606,17 @@ void dent(SolidMesh &m, const std::vector<Prim> &prims, int scuff_entry) {
         if (st.vertices.size() != n || dents.size() != n) continue;
         for (std::size_t i = 0; i < n; ++i) {
             const std::uint32_t key = dents[i];
-            const float amount = static_cast<float>(g_hits[key >> 3 & 31u]) / static_cast<float>(kDamageSteps) * 0.02f * g->fit.scale;
+            Vertex &v = st.vertices[i];
+            const int hit = g_hits[key >> 3 & 31u];
+            v.pad = weights.size() == n && hit * 2 > kDamageSteps ? static_cast<std::int8_t>(weights[i] / 2) : std::int8_t{0};
+            const float amount = static_cast<float>(hit) / static_cast<float>(kDamageSteps) * 0.02f * g->fit.scale;
             if (amount <= 0.0f || !(key >> 14)) continue;
             const auto s6 = [&](int shift) { return static_cast<float>((static_cast<int>(key >> shift & 63u) ^ 32) - 32) * amount; };
             const float x = s6(14) * g->body.dent_xz, y = s6(20) * g->body.dent_y, z = s6(26) * g->body.dent_xz;  // (the file's: right, up, back)
-            Vertex &v = st.vertices[i];
             v.x += -z * g->fit.f[0] + y * g->fit.u[0] - x * g->fit.l[0];
             v.y += -z * g->fit.f[1] + y * g->fit.u[1] - x * g->fit.l[1];
             v.z += -z * g->fit.f[2] + y * g->fit.u[2] - x * g->fit.l[2];
         }
-        if (scuff_entry >= 0 && weights.size() == n && prims[k].gt_pass == 0 && !prims[k].gt_branch && scuffs.vertices.size() < 60000)
-            for (std::size_t i = 0; i + 2 < st.indices.size(); i += 3) {
-                const std::size_t a = st.indices[i], b = st.indices[i + 1], c = st.indices[i + 2];
-                int weight = 0;
-                bool past = true;
-                for (std::size_t q : {a, b, c}) weight += weights[q], past = past && g_hits[dents[q] >> 3 & 31u] * 2 > kDamageSteps;
-                if (!past || weight < 345) continue;  // (0.45 of full at the mean)
-                const Vertex &va = st.vertices[a], &vb = st.vertices[b], &vc = st.vertices[c];
-                const float nx = std::fabs(static_cast<float>(va.nx + vb.nx + vc.nx)), ny = std::fabs(static_cast<float>(va.ny + vb.ny + vc.ny)), nz = std::fabs(static_cast<float>(va.nz + vb.nz + vc.nz));
-                for (std::size_t q : {a, b, c}) {
-                    Vertex v = st.vertices[q];
-                    // laid by the surface's main axis: a metre along the car (or across its ends) a repeat, the texture 4 : 1
-                    v.s = nx > ny && nx > nz ? v.y : v.x, v.t = (nz > nx && nz > ny ? v.y : v.z) * 4.0f;
-                    scuffs.indices.push_back(static_cast<std::uint16_t>(scuffs.vertices.size()));
-                    scuffs.vertices.push_back(v);
-                }
-            }
-    }
-    if (scuff_entry >= 0) {
-        if (scuffs.vertices.empty()) scuffs.vertices.resize(3), scuffs.indices = {0, 1, 2};  // (no triangle past half yet: one of no size)
-        m.triangles += scuffs.indices.size() / 3;
-        m.strips.push_back(std::move(scuffs));
     }
 }
 // the lights on by default: CurrentTrackInfo's +0x44 (s16) 2 or 3 (evening, night: CarRenderInfo::UpdateLightStateTextures's own
@@ -2863,18 +2844,6 @@ bool put_in(ModelJob &job, const std::vector<Prim> &prims, const std::vector<Tex
             ents.push_back(static_cast<int>(job.strips.size()));
             job.strips.push_back(s);
         }
-        int scuff_entry = -1;
-        if (g_hit && g_scratches) {  // (H160) the scratches over the paint, after everything (colour only, blended by their alpha)
-            ModelJob::Strip s = opaque;
-            s.texture = g_scratches, s.gt_pass = 1, s.gt_state = 2;
-            auto &q = job.materials.emplace_back();
-            const float rows[16] = {1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 24, 0, 0, 0, 0};
-            std::memcpy(q.data(), rows, sizeof rows);
-            s.material = static_cast<std::int16_t>(job.materials.size() - 1), s.flags = 0x800000u | 0x80u;
-            scuff_entry = static_cast<int>(job.strips.size());
-            ents.push_back(scuff_entry);
-            job.strips.push_back(s);
-        }
         if (g_hit)  // (the zones' amounts, 7 an int: a mesh each)
             for (std::size_t k = 0; k < 32; k += 7) {
                 int pack = 0;
@@ -2889,7 +2858,7 @@ bool put_in(ModelJob &job, const std::vector<Prim> &prims, const std::vector<Tex
             auto m = std::make_shared<SolidMesh>(*mesh);
             m->gpu = nullptr;
             for (std::size_t k = 0; k < m->strips.size() && k < ents.size(); ++k) m->strips[k].entry = ents[k];
-            if (g_hit) dent(*m, prims, scuff_entry);
+            if (g_hit) dent(*m, prims);
             if (posed)  // the pods turned toward closed: (1 - pose) of the way
                 for (std::size_t k = 0; k < m->strips.size() && k < pop->kind.size(); ++k) {
                     if (pop->kind[k] != 1 && !(pop->kind[k] == 3 && pop->lid_turns)) continue;
@@ -4624,7 +4593,9 @@ bool tail_dim(std::uint32_t model, std::uint32_t *unlit, std::uint32_t *lit) {
     return false;
 }
 float tail_dim_level() { return tail_dim_share(); }
-float extra_light(char kind) { return kind == 'F' ? (g_own_fog ? kFogLevel : 0.0f) : kind == 'S' ? (g_own_semi ? g_own_semi_level : 0.0f) : -1.0f; }
+// (the lead, 2026-12-25: "make fog lights 30% ... only the RT light not the native glint") the traced fog beam 30 % of a head lamp; the glint keeps kFogLevel
+constexpr float kFogBeam = 0.3f;
+float extra_light(char kind) { return kind == 'F' ? (g_own_fog ? kFogBeam : 0.0f) : kind == 'S' ? (g_own_semi ? g_own_semi_level : 0.0f) : -1.0f; }
 float fog_light_out() { return kFogOut; }
 
 void before_damage(std::uint32_t solid) {
@@ -4638,7 +4609,14 @@ void before_damage(std::uint32_t solid) {
     g_rest.emplace(name, std::move(m));
 }
 
-void set_scratches(TextureRef t) { g_scratches = std::move(t); }
+void set_scratches(TextureRef t) {
+    std::lock_guard lock(g_scratches_mutex);
+    g_scratches = std::move(t);
+}
+TextureRef scratches() {
+    std::lock_guard lock(g_scratches_mutex);
+    return g_scratches;
+}
 
 bool paint_colour(int paint, std::uint32_t *rgb) { return paint_colour(kGt3, paint, rgb); }
 

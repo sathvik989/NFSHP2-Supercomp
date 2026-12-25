@@ -1,0 +1,6 @@
+# The lighting studio: the reflections, the same on every track. Saved while the game runs: it changes at once
+reflect_strength 65
+reflect_brightness 105
+reflect_contrast 125
+reflect_colour 130
+reflect_paint 13

@@ -89,11 +89,14 @@ bool service_resource_loading(ps2::Cpu &c) {
     {
         // in a race: a player with a car (Player::pPlayersByIndex[0] 0x327778, Player::MyCar +4); the D-pad commands only then
         const std::uint32_t player = guest::rd<std::uint32_t>(native::players::by_index());
-        ps2::set_in_race(player && guest::rd<std::uint32_t>(player + 4));
         // (2026-12-24, the keyboard's race layout) driving: in a race, not paused (pPauseMenu State +0: ePAUSE_NOT_PAUSED = 0, as
         // joysticks.cpp reads it)
-        const std::uint32_t pause = guest::rd<std::uint32_t>(game::pPauseMenu);
-        ps2::set_driving(player && guest::rd<std::uint32_t>(player + 4) && !(pause && guest::rd<std::uint32_t>(pause) != 0u));
+        // (the lead, 2026-12-26: "the arrow keys or wasd dont work on the pause menu" - a LAN race's pause menu: the race coordinator in its pause
+        // state 6, the menu's own State not set; the arrows were the race's keys and the D-pad's commands, "Screenshot...") paused by either
+        const std::uint32_t pause = guest::rd<std::uint32_t>(game::pPauseMenu), coordinator = guest::rd<std::uint32_t>(game::pRaceCoordinator);
+        const bool paused = (pause && guest::rd<std::uint32_t>(pause) != 0u) || (coordinator && guest::rd<std::uint32_t>(coordinator) == 6u);
+        ps2::set_in_race(player && guest::rd<std::uint32_t>(player + 4) && !paused);  // (the D-pad's commands: not in a pause menu either)
+        ps2::set_driving(player && guest::rd<std::uint32_t>(player + 4) && !paused);
         native::modern_mode::auto_debug_handling(c, player && guest::rd<std::uint32_t>(player + 4));  // NFS_DEBUG_HANDLING=1
         // NFS_CAR_LOD=force (Modern mode, in a race; OFF by default; the models alone, with the race unchanged: gt3_body.cpp
         // lod_a_models, the default): every car at its LOD A, body and tyres (the lead,

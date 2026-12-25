@@ -40,12 +40,14 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 
 namespace native {
 bool rt_traced_live();  // (gpu_renderer.hpp) ray tracing on and live now
 }
 
 namespace native::track_editor_menu {
+bool night_blocked();  // (below: Palm City Night chosen without ray tracing - no race)
 
 namespace {
 
@@ -92,11 +94,12 @@ Row row(int number) {
     static constexpr Row kNone = {Act::none, "", ""};
     // (the lead, 2026-12-22: "We will also cut out the studio, inplace of the studio we will add a 4th track, which will be palm city night. We
     // will remove the night track from the track select as well") Studio's row gone (Act::studio stays for its code), Test Map 4 = track 69
-    static constexpr Row kExtras[5] = {{Act::editor, "Track Editor", "Build and edit your own tracks."},
+    // (the lead, 2026-12-25) Test Map 4 gone again: Palm City Night is Palm City's third time of day on the track select (new_tracks.cpp night_row;
+    // Act::map4 stays for its code)
+    static constexpr Row kExtras[4] = {{Act::editor, "Track Editor", "Build and edit your own tracks."},
                                        {Act::map1, "Test Map 1", "Autumn Crossing: baked light and shadows."},
                                        {Act::map2, "Test Map 2", "Tropical Circuit by day: baked light."},
-                                       {Act::map3, "Test Map 3", "Tropical Circuit at sunset: baked light."},
-                                       {Act::map4, "Test Map 4", "Palm City by night."}};
+                                       {Act::map3, "Test Map 3", "Tropical Circuit at sunset: baked light."}};
     static constexpr Row kMain[3] = {{Act::custom, "Custom Events", "Your own events, made in the workbench."},
                                      {Act::extras, "Extras", "The track editor and the test maps."},
                                      {Act::exit, "Exit", "Close the game."}};
@@ -109,7 +112,7 @@ Row row(int number) {
             if (r.act != Act::studio && ++n == number) return r;
         return kNone;
     }
-    if (g_page == Page::extras) return number <= 5 ? kExtras[number - 1] : kNone;
+    if (g_page == Page::extras) return number <= static_cast<int>(std::size(kExtras)) ? kExtras[number - 1] : kNone;
     if (number <= 3) return {Act::game, "", ""};
     const int k = number - 4 + (native::events::custom_ready() ? 0 : 1);
     static constexpr Row kExtrasRow = {Act::extras, "Extras", "The track editor and the test maps."};  // (cut 19: the release's words)
@@ -353,6 +356,7 @@ bool change_to_screen(ps2::Cpu &c) {
 // SelectTrackScreen::StartRace(this): our free run when TRACK EDITOR or STUDIO opened this track select
 bool track_select_start(ps2::Cpu &c) {
     if (const std::uint32_t ra = native::lan_menu::take_laps_ra(); ra) c.r[31].sd[0] = static_cast<std::int32_t>(ra);  // (a LAN guest's track pick came here without the laps box)
+    if (native::modern_mode::on() && night_blocked()) return true;  // (Palm City Night without ray tracing: as a locked test map, nothing)
     if (g_pending == Pending::none || !native::modern_mode::on()) return false;
     const bool editor = g_pending == Pending::editor;
     g_pending = Pending::none;
@@ -447,51 +451,70 @@ constexpr int kLockParts_n = static_cast<int>(sizeof kLockParts / sizeof kLockPa
 static_assert(static_cast<std::uint32_t>(kLockObjects_n) * 0x100u <= native::modern_memory::kLockObjectsSize);
 constexpr float kLockFrom = 760.0f, kLockLeft = 340.0f;  // (the game's comes from 650: in a wide picture that is on the screen)
 constexpr double kLockDelay = 0.4, kLockTime = 0.5;      // CarLockedDisplayer::LockedAnimationDelay / LockedAnimationTime (beta 00327AE4 / 00327AE0)
-bool g_lock_made = false, g_lock_shown = false;
-float g_lock_x[kLockObjects_n] = {};
-std::chrono::steady_clock::time_point g_lock_since;
+// (the lead, 2026-12-25: Palm City Night "should be locked like it as well ... the same lock popup as the test maps") two panels of the same
+// pieces: the main menu's (the test maps) and the track select's (Night, Palm City's third time of day: new_tracks.cpp), each its own objects
+struct Lock {
+    std::uint32_t mem;     // its objects (kLockObjects_n x 0x100)
+    std::uint32_t group;   // its objects' group hash (their own hashes follow)
+    const char *prefix;    // their names (TMLOCK_<k> / TSLOCK_<k>)
+    const char *where;
+    bool made = false, shown = false;
+    float x[kLockObjects_n] = {};
+    std::chrono::steady_clock::time_point since;
+};
+static_assert(static_cast<std::uint32_t>(kLockObjects_n) * 0x100u <= 0xC00u);  // (+0xC00: new_tracks.cpp kTodItem4)
+Lock g_menu_lock{kLock, kLockGroup, "TMLOCK_%d", "the main menu"};
+Lock g_track_lock{native::modern_memory::kTrackLockObjects, kLockGroup + 0x100u, "TSLOCK_%d", "the track select"};
 
 // (the lead 2026-12-24: "test map 4 also needs ray tracing so it needs to be locked just like others" - map4 came after the lock)
 bool test_map(Act a) { return a == Act::map1 || a == Act::map2 || a == Act::map3 || a == Act::map4; }
 bool locked(Act a) { return test_map(a) && !native::rt_traced_live(); }
 // why, a line an object (some 24 letters fit)
-const char *const *lock_words() {
+const char *const *lock_words(const Lock &l) {
     static const char *const kNone[kLockLines] = {"This graphics card has", "no ray tracing.", "The test maps need it.", ""};
     static const char *const kAgain[kLockLines] = {"Ray Tracing is set to On.", "Start the game again", "to play the test maps.", ""};
     static const char *const kOff[kLockLines] = {"The test maps need", "ray tracing. Set", "Ray Tracing to On in", "Options, Graphics."};
-    return !native::settings_menu::ray_tracing_possible() ? kNone : native::settings_menu::ray_tracing_set() ? kAgain : kOff;
+    static const char *const kNightNone[kLockLines] = {"This graphics card has", "no ray tracing.", "Night needs it.", ""};
+    static const char *const kNightAgain[kLockLines] = {"Ray Tracing is set to On.", "Start the game again", "to race at night.", ""};
+    static const char *const kNightOff[kLockLines] = {"Night needs ray", "tracing. Set", "Ray Tracing to On in", "Options, Graphics."};
+    const bool night = &l == &g_track_lock;
+    return !native::settings_menu::ray_tracing_possible() ? (night ? kNightNone : kNone)
+           : native::settings_menu::ray_tracing_set()     ? (night ? kNightAgain : kAgain)
+                                                          : (night ? kNightOff : kOff);
 }
-void place_lock() {
-    if (!g_lock_made) return;
-    const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - g_lock_since).count();
+void place_lock(Lock &l) {
+    if (!l.made) return;
+    const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - l.since).count();
     const float in = static_cast<float>(std::clamp((t - kLockDelay) / kLockTime, 0.0, 1.0));
-    const float off = g_lock_shown ? (kLockFrom - kLockLeft) * (1.0f - in) * (1.0f - in) : 0.0f;
+    const float off = l.shown ? (kLockFrom - kLockLeft) * (1.0f - in) * (1.0f - in) : 0.0f;
     for (int k = 0; k < kLockObjects_n; ++k) {
-        const std::uint32_t o = kLock + static_cast<std::uint32_t>(k) * 0x100u, x = std::bit_cast<std::uint32_t>(g_lock_x[k] + off);
+        const std::uint32_t o = l.mem + static_cast<std::uint32_t>(k) * 0x100u, x = std::bit_cast<std::uint32_t>(l.x[k] + off);
         if (guest::rd<std::uint32_t>(o + 0x30) != x) ps2::st32(o + 0x30, x), ps2::st8(o + 0x2B, 1);
         // (the pieces past the 4:3 edge are cut there, the words are not: they stood alone in a wide picture's margin while the panel came in)
-        const std::uint8_t seen = g_lock_shown && (!kLockParts[std::min(k, kLockParts_n - 1)].text || g_lock_x[k] + off <= 600.0f) ? 1 : 0;
+        const std::uint8_t seen = l.shown && (!kLockParts[std::min(k, kLockParts_n - 1)].text || l.x[k] + off <= 600.0f) ? 1 : 0;
         if (guest::rd<std::uint8_t>(o + 0x29) != seen) ps2::st8(o + 0x29, seen), ps2::st8(o + 0x2B, 1);
     }
 }
-void show_lock(bool on) {
-    if (!g_lock_made || on == g_lock_shown) return;
-    g_lock_shown = on, g_lock_since = std::chrono::steady_clock::now();
+void show_lock(Lock &l, bool on) {
+    if (!l.made || on == l.shown) return;
+    l.shown = on, l.since = std::chrono::steady_clock::now();
     if (on) {
-        const char *const *words = lock_words();
-        for (int k = 0; k < kLockLines; ++k) set_words(kLock + static_cast<std::uint32_t>(kLockParts_n - 1 + k) * 0x100u, words[k]);
+        const char *const *words = lock_words(l);
+        for (int k = 0; k < kLockLines; ++k) set_words(l.mem + static_cast<std::uint32_t>(kLockParts_n - 1 + k) * 0x100u, words[k]);
     }
     for (int k = 0; k < kLockObjects_n; ++k) {
-        const std::uint32_t o = kLock + static_cast<std::uint32_t>(k) * 0x100u;
+        const std::uint32_t o = l.mem + static_cast<std::uint32_t>(k) * 0x100u;
         ps2::st8(o + 0x29, on ? 1 : 0), ps2::st8(o + 0x2B, 1);
     }
-    place_lock();
+    place_lock(l);
 }
-void add_lock(ps2::Cpu &c, std::uint32_t screen) {
-    g_lock_made = g_lock_shown = false;
+void place_lock() { place_lock(g_menu_lock); }
+void show_lock(bool on) { show_lock(g_menu_lock, on); }
+void add_lock(ps2::Cpu &c, std::uint32_t screen, Lock &l) {
+    l.made = l.shown = false;
     const std::uint32_t from = call(c, game::FindFlailerScreen, {kSelectCar});
     if (!from) {
-        std::fprintf(stderr, "[menu] the car select's screen is not loaded: no Locked panel (the line under the menu says it)\n");
+        std::fprintf(stderr, "[menu] the car select's screen is not loaded: no Locked panel on %s\n", l.where);
         return;
     }
     std::uint32_t found[kLockParts_n] = {};
@@ -501,23 +524,28 @@ void add_lock(ps2::Cpu &c, std::uint32_t screen) {
             if (guest::rd<std::uint32_t>(o + 0x08) == kLockParts[k].hash && guest::rd<std::uint8_t>(o + 0x28) == (kLockParts[k].text ? 1 : 2)) found[k] = o;
     for (int k = 0; k < kLockParts_n; ++k)
         if (!found[k]) {
-            std::fprintf(stderr, "[menu] the car select's object %08X not found: no Locked panel\n", kLockParts[k].hash);
+            std::fprintf(stderr, "[menu] the car select's object %08X not found: no Locked panel on %s\n", kLockParts[k].hash, l.where);
             return;
         }
     const std::uint32_t list = screen + 0x20;
+    for (std::uint32_t o = guest::rd<std::uint32_t>(list), n = 0; o && o != list && n < 1024; o = guest::rd<std::uint32_t>(o), ++n)
+        if (o == l.mem) {  // (already in this screen's list: the screen's menu built again)
+            l.made = true;
+            return;
+        }
     for (int k = 0; k < kLockObjects_n; ++k) {
         const int part = std::min(k, kLockParts_n - 1), line = k - part;
         const LockPart &p = kLockParts[part];
-        const std::uint32_t o = kLock + static_cast<std::uint32_t>(k) * 0x100u, src = found[part];
+        const std::uint32_t o = l.mem + static_cast<std::uint32_t>(k) * 0x100u, src = found[part];
         copy_bytes(o, src, p.text ? std::min<std::uint32_t>(0x64u + guest::rd<std::uint32_t>(src + 0x54) + 1u, 0x100u) : 0x90u);
-        ps2::st32(o + 0x08, kLockGroup + 1u + static_cast<std::uint32_t>(k)), ps2::st32(o + 0x0C, kLockGroup);
+        ps2::st32(o + 0x08, l.group + 1u + static_cast<std::uint32_t>(k)), ps2::st32(o + 0x0C, l.group);
         // (its own name: by the car select's - ..BG.., ..LINE - hud_layout.cpp takes a piece at the 4:3 right edge for a popup's bar and lengthens
         // it to the wide screen's edge: the head and the lines ran out of the panel)
         char name[24] = {};
-        std::snprintf(name, sizeof name, "TMLOCK_%d", k);
+        std::snprintf(name, sizeof name, l.prefix, k);
         for (std::uint32_t n = 0; n < 24; ++n) ps2::st8(o + 0x10 + n, static_cast<std::uint8_t>(name[n]));
         ps2::st32(o + 0x2C, 0);  // pFlailerStrip: its own
-        g_lock_x[k] = p.x;
+        l.x[k] = p.x;
         ps2::st32(o + 0x30, std::bit_cast<std::uint32_t>(p.x)), ps2::st32(o + 0x34, std::bit_cast<std::uint32_t>(p.y + 16.0f * static_cast<float>(line)));
         if (p.sx != 0) ps2::st32(o + 0x38, std::bit_cast<std::uint32_t>(p.sx));
         if (p.sy != 0) ps2::st32(o + 0x3C, std::bit_cast<std::uint32_t>(p.sy));
@@ -526,9 +554,10 @@ void add_lock(ps2::Cpu &c, std::uint32_t screen) {
         ps2::st32(o, list), ps2::st32(o + 4, last), ps2::st32(last, o), ps2::st32(list + 4, o);
         ps2::st16(screen + 0x1C, static_cast<std::uint16_t>(guest::rd<std::int16_t>(screen + 0x1C) + 1));
     }
-    g_lock_made = true;
-    std::fprintf(stderr, "[menu] the Locked panel added to the main menu (%d objects from the car select's)\n", kLockObjects_n);
+    l.made = true;
+    std::fprintf(stderr, "[menu] the Locked panel added to %s (%d objects from the car select's)\n", l.where, kLockObjects_n);
 }
+void add_lock(ps2::Cpu &c, std::uint32_t screen) { add_lock(c, screen, g_menu_lock); }
 
 void highlight_item(ps2::Cpu &c, std::uint32_t mask_hash, const char *words) {
     const std::uint32_t menu = guest::rd<std::uint32_t>(game::NewMainMenu_pInstance);
@@ -646,6 +675,26 @@ bool copy_text(ps2::Cpu &c) {
 }
 
 }  // namespace
+
+// (2026-12-25) the track select's Locked panel: its objects into the screen when its menu is built (new_tracks.cpp add_tod_item finds the screen),
+// shown each frame while Palm City Night is the chosen time of day without ray tracing (new_tracks::night_locked), coming in as the main menu's
+void add_track_lock(ps2::Cpu &c, std::uint32_t screen) { add_lock(c, screen, g_track_lock); }
+void frame() {
+    if (!g_track_lock.made) return;
+    if (ps2::ld32(game::InGameFlag)) {
+        g_track_lock.made = g_track_lock.shown = false;  // (the screen's objects are gone with the front end; made again at the next track select)
+        return;
+    }
+    const bool want = native::new_tracks::night_locked();
+    if (want != g_track_lock.shown) std::fprintf(stderr, "[menu] the track select: Palm City Night %s\n", want ? "locked (no ray tracing): the Locked panel" : "- the Locked panel away");
+    show_lock(g_track_lock, want);
+    place_lock(g_track_lock);
+}
+bool night_blocked() {
+    if (!native::new_tracks::night_locked()) return false;
+    std::fprintf(stderr, "[menu] the track select: Palm City Night is locked without ray tracing - no race\n");
+    return true;
+}
 
 }  // namespace native::track_editor_menu
 

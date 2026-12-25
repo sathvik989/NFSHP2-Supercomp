@@ -74,6 +74,9 @@ bool g_inside = false;      // our own call of the page's handler
 bool g_selected = false;    // our row selected (the page's text zoom on it)
 std::uint32_t g_band = 0;   // the band's BOTTOM_MASK and its ScaleY as loaded
 float g_band_sy = 0;
+std::uint32_t g_help = 0;   // the page's help bar (SCROLLING_TEXT), written while our row is selected (the lead 2026-12-25: it had no line)
+constexpr std::uint32_t kScrollingText = 0x75980CF0u;
+constexpr const char *kHelp = "Key/Pad: keyboard and controller are both Player 1. Keyboard: the keyboard is Player 1, the controller Player 2.";
 
 int mode() {
     if (g_mode < 0) g_mode = ps2::os::env("PS2_PAD_MANAGE") == "keyboard" ? 1 : 0;
@@ -191,6 +194,7 @@ void menu_ctor(ps2::Cpu &c) {
         if (h == kRight1) right = o;
         if (h == kValue1) value = o;
         if (h == kBottomMask && guest::rd<float>(o + 0x3C) > 2.0f && guest::rd<float>(o + 0x34) < 200.0f) band = o;  // (the 37-high one at y 173)
+        if (h == kScrollingText) g_help = o;
     }
     if (!value) return;  // not the Controller page
     g_menu = c.r[4].w[0], g_node = 0, g_selected = false;
@@ -258,6 +262,11 @@ bool event(ps2::Cpu &c) {
         g_selected = ours;
         set_visible(kLeft, ours), set_visible(kRight, ours);
         if (ours) zoom(c, self + kValueZoom, kValueName);
+        if (ours && g_help) {  // (the game writes the bar's line for its own rows as they are reached; ours had none)
+            static bool told = false;
+            if (!told) told = true, std::fprintf(stderr, "[pads] the help bar %08X: room for %u letters\n", g_help, guest::rd<std::uint32_t>(g_help + 0x54));
+            set_words(g_help, kHelp);
+        }
     }
     return true;
 }

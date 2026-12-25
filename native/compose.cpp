@@ -2276,6 +2276,10 @@ bool replace_poly_render(ps2::Cpu &c) {
         if ((at & 0xF0000000u) == ps2::kScratchpadBase) ps2::g_spr[at & (ps2::kScratchpadSize - 1)] = 0;
         else ps2::g_ram[at & (ps2::kRamSize - 1)] = 0;
     }
+    // (the lead, 2026-12-25: Palm City Night, "remove just the sun that is visible ... the texture that you look at") on the night track the
+    // sunset's sun is not drawn: StuffSun's sun quad (its ePoly::Render, release ra 0x001257EC) and StuffSunGlare's glare (ra 0x00125EFC);
+    // the sun's place and light (SunPosition) stay. Drawing only: the game's code and state as they are
+    if (native::night::on() && (c.r[31].w[0] == 0x001257ECu || c.r[31].w[0] == 0x00125EFCu)) return true;
     const bool flailer = poly.Flailer() != 0, aspect = poly.ApplyAspectRatio() != 0;
     float sx0 = 1e9f, sx1 = -1e9f;  // the quad's x range after the 2D aspect (H51)
     GpuDraw d;
@@ -3256,6 +3260,8 @@ bool queue_model(ps2::Cpu &c, std::uint32_t model, guest::eSolid solid, std::uin
             }
             c = saved;
             native::gt3_body::set_scratches(info ? prepare_texture(info) : TextureRef{});
+            static int told = -1;  // (said when it changes)
+            if (told != (info != 0)) told = info != 0, std::fprintf(stderr, "[gt3] the scratches (SKRATCHES): %s\n", info ? "found" : "not loaded");
         }
     }
     if (!scenery) native::gt3_body::substitute(*job, solid.a, job->matrix, model);

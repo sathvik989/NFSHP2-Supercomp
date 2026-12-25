@@ -292,6 +292,10 @@ private:
     // from): every network line ([lan], [stream], [net...) of this run also goes to ONE place that does not depend on where the game was started,
     // the user's home folder's NFSHP2-LAN-logs/lan_<date>_<time>.txt, headed by the folder and the program it ran from. Made at the first such line.
     void lan_line(const std::string &line) {
+        // (the lead, 2026-12-26: "disable the LAN logs as well, it should come with the flight recorder") only with the flight recorder asked for:
+        // PS2_FLIGHT set and not 0 (the switch the release keeps, native/release_env.cpp)
+        static const bool wanted = [] { const char *v = std::getenv("PS2_FLIGHT"); return v && *v && *v != '0'; }();
+        if (!wanted) return;
         if (line.rfind("[lan", 0) != 0 && line.rfind("[stream", 0) != 0 && line.rfind("[net", 0) != 0 && line.rfind("[clock", 0) != 0 && line.rfind("[small", 0) != 0) return;
         if (!lan_ && !lan_tried_) {
             lan_tried_ = true;

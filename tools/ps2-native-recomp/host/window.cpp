@@ -932,9 +932,9 @@ void toggle_debug_port2() {
 int g_driven = 0;
 void cycle_driven_player() {
     g_driven = (g_driven + 1) % ps2::kHostPads;
-    g_notice_text = "Controller 1 drives player " + std::to_string(g_driven + 1) + " (Insert)";
+    g_notice_text = "Controller 1 drives player " + std::to_string(g_driven + 1) + " (N)";
     g_notice_until = SDL_GetTicks() + 3000;
-    std::fprintf(stderr, "[pad] the first controller and the keyboard drive player %d (C)\n", g_driven + 1);
+    std::fprintf(stderr, "[pad] the first controller and the keyboard drive player %d (N / Insert)\n", g_driven + 1);
 }
 
 // the physical controller (and the keyboard) read for this port: the first one for port 2 while handed over
@@ -1332,7 +1332,7 @@ void poll() {
             else if (e.key.keysym.scancode == SDL_SCANCODE_F12) ps2::quick_request(ps2::QuickKey::screenshot);  // anywhere
             else if (e.key.keysym.scancode == SDL_SCANCODE_F6) toggle_fog();  // the game port's fog, live (NFSHP2: native <-> off)
             else if (e.key.keysym.scancode == SDL_SCANCODE_F7) reload_track_file();  // the game port's track editor file (NFSHP2, H78)
-            else if (e.key.keysym.scancode == SDL_SCANCODE_INSERT && modern_mode()) cycle_driven_player();  // (H109) player 1 -> 4 (Insert since 2026-12-24: C is look back)
+            else if ((e.key.keysym.scancode == SDL_SCANCODE_INSERT || e.key.keysym.scancode == SDL_SCANCODE_N) && modern_mode()) cycle_driven_player();  // (H109) player 1 -> 4 (Insert since 2026-12-24: C is look back; N too since 2026-12-25 - free in both layouts, the lead)
             else if ((e.key.keysym.scancode == SDL_SCANCODE_0 || e.key.keysym.scancode == SDL_SCANCODE_I) && debug_mode())
                 g_debug_keys.fetch_or(1u);  // I or 0: the next car to follow (I still moves the right stick too)
             else if (e.key.keysym.scancode == SDL_SCANCODE_O && debug_mode()) g_debug_keys.fetch_or(1u << 10);  // O: effect intensity
@@ -2738,8 +2738,10 @@ void watchdog() {
     void *warm[2];
     backtrace(warm, 2);  // loads the unwinder now, not inside the handler
 #endif
-    // (the lead, 2026-12-15: "turn on whatever recording we implemented") on by default; PS2_FLIGHT=0 off, =<ms> its threshold
-    if (const char *v = std::getenv("PS2_FLIGHT"); !(v && *v == '0')) std::thread(flight::run, v && std::atoi(v) > 1 ? std::atoi(v) : 30).detach();
+    // (the lead, 2026-12-15: "turn on whatever recording we implemented": was on by default; PS2_FLIGHT=<ms> its threshold)
+    // (the lead, 2026-12-26: "make linux the same as others") as on the Mac and Windows: only when PS2_FLIGHT is set and not 0
+    if (const char *v = std::getenv("PS2_FLIGHT"); v && *v && *v != '0')
+        std::thread(flight::run, v && std::atoi(v) > 1 ? std::atoi(v) : 30).detach();
     std::uint64_t seen = ps2::frames_run();
     auto since = std::chrono::steady_clock::now();
     bool reported = false;

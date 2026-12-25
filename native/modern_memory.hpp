@@ -30,6 +30,7 @@ inline constexpr std::uint32_t kEventDescription = kReserve + 0x45200u, kEventDe
 inline constexpr std::uint32_t kAdvanced = kReserve + 0x46000u, kAdvancedSize = 0x1000u;  // advanced_options.cpp: the panel's words and Help lines
 // track_editor_menu.cpp: the Extras page's "Locked" panel (the car select's, copied: 13 objects of 0x100)
 inline constexpr std::uint32_t kLockObjects = kReserve + 0x47000u, kLockObjectsSize = 0x1000u;
+inline constexpr std::uint32_t kTrackLockObjects = kReserve + 0x4D000u, kTrackLockObjectsSize = 0x1000u;  // track_editor_menu.cpp: the track select's Locked panel (Palm City Night without ray tracing)
 inline constexpr std::uint32_t kLanMenuObjects = kReserve + 0x48000u, kLanMenuObjectsSize = 0x800u;  // lan_menu.cpp: the LAN Play row of the Hot Pursuit / World Racing menus (a text, its mask, a bar; twice)
 // player_names.cpp: the Player Names screen's rows for players 3 / 4 (ten texts), its words (was +0x48800, 0x400: one row)
 inline constexpr std::uint32_t kPlayerNames = kReserve + 0x4B000u, kPlayerNamesSize = 0x1000u;

@@ -56,6 +56,7 @@ SHIP = [
     # looks, read by the game while it runs
     ('tuning/studio/46_4.txt', 'ship', 'the lighting studio: his settings for track 46 at night'),
     ('tuning/studio/66_2.txt', 'ship', 'the lighting studio: track 66 at sunset'),
+    ('tuning/studio/reflections.txt', 'ship', 'the lighting studio: the cars\' reflections for every track (the lead 2026-12-25: "as a whole")'),
     ('tuning/studio/views_46.txt', 'ship', 'the studio\'s saved camera spots'),
     ('tuning/studio/views_66.txt', 'ship', 'the studio\'s saved camera spots'),
     ('tuning/studio/knobs.json', 'ship', 'the studio\'s knob list (names, ranges, help)'),

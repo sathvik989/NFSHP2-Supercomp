@@ -46,12 +46,17 @@ bool on() {
         // (cut 1, RELEASE_CUTS.md A1; the lead 2026-12-24: "Yes we remove the unlock everything, keeping those 3 cars") not in the
         // release: the game's own cars and tracks earned as in 2002, ours by the events file's rewards (file_car / file
         // tracks above stay on); the SL 55 AMG, TVR Tuscan and Corvette ZR-1 are no reward of the file: open as added cars are
-        const bool u = native::modern_mode::on() && !native::release_build() && !(e && *e == '0');
-        if (u) std::fprintf(stderr, "[unlock] Modern mode: every car and track unlocked (NFS_UNLOCK_ALL=0: off)\n");
+        // (the lead 2026-12-25: "The graphics page is the end all say all") the development build no longer unlocks by itself: only
+        // NFS_UNLOCK_ALL=1 (tests) does besides the page
+        const bool u = native::modern_mode::on() && e && *e == '1';
+        if (u) std::fprintf(stderr, "[unlock] Modern mode: every car and track unlocked (NFS_UNLOCK_ALL=1)\n");
         return u;
     }();
-    // (the lead 2026-12-24) the release's Graphics page, Unlock All: as the development build, asked each time (it changes live)
-    return v || (native::modern_mode::on() && native::release_build() && native::settings_menu::everything_unlocked());
+    // the Graphics page's Unlock All, in every build (the release's and the development build's alike), asked each time (it changes live)
+    const bool page = native::modern_mode::on() && native::settings_menu::everything_unlocked();
+    static int told = -1;
+    if (told != static_cast<int>(page)) told = page, std::fprintf(stderr, "[unlock] the Graphics page's Unlock All: %s\n", page ? "on - every car and track open" : "off");
+    return v || page;
 }
 
 void returns(ps2::Cpu &c, std::uint32_t v) { c.r[2].sd[0] = static_cast<std::int32_t>(v); }

@@ -57,6 +57,10 @@ static int unsetenv(const char *name) { return _putenv_s(name, ""); }
 #endif
 #include <cerrno>
 
+namespace native::track_editor_menu {
+bool night_blocked();  // (Palm City Night chosen without ray tracing: no race)
+}
+
 namespace native::lan_menu {
 
 namespace {
@@ -1826,6 +1830,7 @@ void screen_change(ps2::Cpu &c) {
 // the call becomes the screen's own StartRace(this), which host_race turns into the way on to the game's Select Car
 std::uint32_t g_laps_ra = 0;
 bool start_lap_selector(ps2::Cpu &c) {
+    if (native::modern_mode::on() && native::track_editor_menu::night_blocked()) return true;  // (Palm City Night without ray tracing: no laps box, no race)
     if (!g.session || g.host || g.flow != 1 || !native::modern_mode::on()) return false;
     g_laps_ra = c.r[31].w[0];
     c.r[31].sd[0] = static_cast<std::int32_t>(game::SelectTrackScreen_StartRace);

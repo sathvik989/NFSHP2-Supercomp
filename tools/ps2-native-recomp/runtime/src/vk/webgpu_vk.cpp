@@ -272,6 +272,17 @@ struct Held {  // one object's part, taken back when it goes
         if (size) bytes[kind].fetch_sub(size, std::memory_order_relaxed), count[kind].fetch_sub(1, std::memory_order_relaxed);
     }
 };
+// (2026-12-25, the car select's 2 GB of render targets) each live render target's name, size and bytes: PS2_MEMORY_LOG=2 lists them
+struct Target { std::string what; std::uint64_t bytes; };
+std::mutex targets_m;
+std::unordered_map<const void *, Target> targets;
+bool targets_on() { static const bool on = [] { const char *v = std::getenv("PS2_MEMORY_LOG"); return v && *v == '2'; }(); return on; }
+void target_born(const void *t, std::uint64_t n);
+void target_gone(const void *t) {
+    if (!targets_on()) return;
+    std::lock_guard lock(targets_m);
+    targets.erase(t);
+}
 }
 
 Allocation allocate(const VkMemoryRequirements &req, VkMemoryPropertyFlags want, VkMemoryPropertyFlags fallback, bool map, bool address = false) {
@@ -854,6 +865,7 @@ struct WGPUTextureImpl : Object {
     std::uint32_t rt_slot = 0;           // (RAY_TRACING_PLAN.md R0) its slot in the bindless set's textures (0: none) and its view there
     VkImageView rt_view = VK_NULL_HANDLE;
     ~WGPUTextureImpl() override {
+        live::target_gone(this);
         rt_free_slot(true, rt_slot);
         if (rt_view) vkDestroyImageView(g.dev, rt_view, nullptr);
         if (!surface && image) vkDestroyImage(g.dev, image, nullptr);
@@ -2019,6 +2031,14 @@ void wgpuBufferUnmap(WGPUBuffer) {}
 
 // --- textures, views, samplers ---------------------------------------------------------------------------------------
 
+void live::target_born(const void *p, std::uint64_t n) {
+    if (!targets_on()) return;
+    const auto *t = static_cast<const WGPUTextureImpl *>(p);
+    char what[160];
+    std::snprintf(what, sizeof what, "%s %ux%u fmt %d mips %u", t->label.empty() ? "(no name)" : t->label.c_str(), t->width, t->height, static_cast<int>(t->wgpu_format), t->mips);
+    std::lock_guard lock(targets_m);
+    targets[p] = {what, n};
+}
 WGPUTexture wgpuDeviceCreateTexture(WGPUDevice, WGPUTextureDescriptor const *d) {
     const FlightAlloc flight_alloc{"texture", static_cast<double>(d->size.width) * d->size.height * 8.0 / 1048576.0};
     auto *t = new WGPUTextureImpl;
@@ -2046,6 +2066,7 @@ WGPUTexture wgpuDeviceCreateTexture(WGPUDevice, WGPUTextureDescriptor const *d) 
     vkGetImageMemoryRequirements(g.dev, t->image, &req);
     t->memory = allocate(req, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 0, false).memory;
     t->held.set(d->usage & WGPUTextureUsage_RenderAttachment ? live::kTargets : live::kTextures, req.size);
+    if (d->usage & WGPUTextureUsage_RenderAttachment) live::target_born(t, req.size);
     check(vkBindImageMemory(g.dev, t->image, t->memory, 0), "vkBindImageMemory");
     // into GENERAL for good, cleared to zero (WebGPU textures start as zeros)
     std::lock_guard<std::mutex> lock(q.m);
@@ -4718,6 +4739,19 @@ int ps2vk_memory_text(char *out, std::size_t size) {
     for (int k = 0; k < live::kKinds && at >= 0 && static_cast<std::size_t>(at) < size; ++k)
         at += std::snprintf(out + at, size - static_cast<std::size_t>(at), "%s%s %lld MB (%lld)", k ? ", " : "", live::kNames[k],
                             static_cast<long long>(live::bytes[k].load(std::memory_order_relaxed) >> 20), static_cast<long long>(live::count[k].load(std::memory_order_relaxed)));
+    if (live::targets_on()) {  // the render targets by kind, the largest first
+        std::map<std::string, std::pair<std::uint64_t, int>> by;
+        {
+            std::lock_guard lock(live::targets_m);
+            for (const auto &[p, t] : live::targets) by[t.what].first += t.bytes, ++by[t.what].second;
+        }
+        std::vector<std::pair<std::uint64_t, std::string>> list;
+        for (const auto &[w, v] : by) list.push_back({v.first, w + " x" + std::to_string(v.second)});
+        std::sort(list.rbegin(), list.rend());
+        std::string text;
+        for (std::size_t i = 0; i < list.size() && i < 25; ++i) text += "\n    [targets] " + std::to_string(list[i].first >> 20) + " MB " + list[i].second;
+        std::fprintf(stderr, "[targets] %zu kinds of render target:%s\n", list.size(), text.c_str());
+    }
     return at;
 }
 // (RAY_TRACING_PLAN.md 14) the newest finished picture's GPU ms (timing on: NFS_RT, PS2_GPU_TIMING or the picture log); 0: none yet

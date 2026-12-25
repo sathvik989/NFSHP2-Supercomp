@@ -15,6 +15,7 @@ namespace native::gt3_body {
 bool substitute(ModelJob &job, std::uint32_t solid, const Mat &matrix, std::uint32_t model);
 // (H160) the game's SKRATCHES texture, for the scuffs of a damaged car
 void set_scratches(TextureRef t);
+TextureRef scratches();  // (any thread) EA's SKRATCHES as last found (null: not loaded): kShader's scuffed() takes its pixels
 // (H160) the game is about to dent this solid (a car body): its shape as it is now kept, for fitting the GT bodies
 void before_damage(std::uint32_t solid);
 // (H160) the car being drawn has its headlights off at this time of day (the car viewer's Lights tab): no beams

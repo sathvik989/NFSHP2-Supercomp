@@ -127,6 +127,9 @@ struct VOut {
     @location(13) lt2: vec3<f32>,
     // (H120) the strip's texture's groove normal map (a sharp car skin's panel gaps): its bindless slot, 0 none (fs_s_env_rt)
     @location(14) @interpolate(flat) nslot: u32,
+    // (the added cars' scuffs, 2026-12-25) the scratches' weight here: the vertex's spare byte (Vertex::pad, its normal's w) / 127, which gt3_body.cpp dent
+    // sets where the vertex's zone is past half damage (0 elsewhere and for every other model)
+    @location(15) scuff: f32,
 }
 
 // VU1's pow: the float bits read as an integer are close to a scaled log2, so bits(out) = P * bits(d) + bias gives
@@ -158,6 +161,7 @@ fn vs(@location(0) p_in: vec3<f32>, @location(1) uv: vec2<f32>, @location(2) col
     let h = clip * part.scale + clip.w * part.offset;  // VU1 0x00C0 then the per-vertex transform
     let w = h.w;
     var o: VOut;
+    o.scuff = max(nrm.w, 0.0);
     // Depth is the game's GS Z: VU1 sends z/w (3 at the near plane, 2 at the far plane, each depth slice in its own
     // sub-range) and the GS stores the float's low 24 bits >> 4: (z/w - 2) * 2^18 for z/w in [2, 4). Geometry in
     // front of the near plane (road right under the camera) goes past that, and the GS still draws it: z/w in [4, 8)
@@ -586,6 +590,21 @@ fn painted_cell(at: u32, c: vec3<f32>) -> f32 {
     let n = q.x + 128u * (q.y + 56u * q.z);
     return f32((painted[at + (n >> 2u)] >> ((n & 3u) * 8u)) & 255u) / 255.0;
 }
+// (the added cars' scuffs, the lead 2026-12-25: "use the findings from snow") as the snow, in the paint passes themselves: EA's SKRATCHES (its pixels after the
+// snow's slots in `painted`, SCRATCH_AT: width, height, then RGBA8 rows - gpu_renderer.cpp pump) mixed into the colour by VOut.scuff, laid by the surface's main
+// axis as the vanilla cars' scuff mesh is: a model metre along the texture's width, a quarter of one across its height (the old overlay strip, drawn after the
+// passes, showed only where a part had no paint layer)
+const SCRATCH_AT: u32 = 1433760u;
+fn scuffed(i: VOut, c: vec3<f32>) -> vec3<f32> {
+    let n = abs(cross(dpdx(i.mpos), dpdy(i.mpos)));
+    let w = painted[SCRATCH_AT];
+    let h = painted[SCRATCH_AT + 1u];
+    if (i.scuff <= 0.004 || w == 0u || h == 0u) { return c; }
+    let st = vec2<f32>(select(i.mpos.x, i.mpos.y, n.x > n.y && n.x > n.z), select(i.mpos.z, i.mpos.y, n.z > n.x && n.z > n.y) * 4.0);
+    let px = vec2<u32>(floor(fract(st) * vec2<f32>(f32(w), f32(h))));
+    let k = unpack4x8unorm(painted[SCRATCH_AT + 2u + min(px.y, h - 1u) * w + min(px.x, w - 1u)]);
+    return mix(c, k.rgb, clamp(k.a * i.scuff, 0.0, 1.0));
+}
 fn painted_snow(p: vec3<f32>) -> vec2<f32> {
     let at = (u32(u.light[9].w) - 1u) * 71688u;
     let g = p * vec3<f32>(bitcast<f32>(painted[at]), bitcast<f32>(painted[at + 1u]), bitcast<f32>(painted[at + 2u]))
@@ -859,8 +878,7 @@ fn fs_s_alpha(i: VOut, @builtin(front_facing) ff: bool) -> SurfOut {
 }
 
 // The env map pass on a surface: the sphere map from its surface (bilinear, REPEAT), added as Cs * a + Cd.
-@fragment
-fn fs_s_env(i: VOut, @builtin(front_facing) ff: bool) -> SurfOut {
+fn env_plain(i: VOut, ff: bool) -> SurfOut {
     let snow_k = car_snow(i).a;  // (H142) snow does not mirror: the env pass fades where the coat lies
     if (view_of(i.flags) != 0u) { discard; }  // (H119: the car tester's texture / UV views: no reflection at all)
     if ((i.flags & 0x100000u) != 0u && !ff) { discard; }  // (H108: a GT4 inner skin, one-sided as GT4 draws it: gt3_body.cpp)
@@ -886,6 +904,8 @@ fn fs_s_env(i: VOut, @builtin(front_facing) ff: bool) -> SurfOut {
     o.d = surface_depth(gs_z(i.pos.z));
     return o;
 }
+@fragment
+fn fs_s_env(i: VOut, @builtin(front_facing) ff: bool) -> SurfOut { return env_plain(i, ff); }
 
 // (M-101 C2, CAR_RENDERER_DESIGN.md) a GT car's passes, its GS state replayed (gt3_body.cpp, gt4_to_gtcar.py). The
 // texel's alpha is GT's own (1.0 = 0x80): coverage under the alpha test (flag 0x2000000: GT's AlphaFunction GREATER 0;
@@ -963,6 +983,7 @@ fn fs_s_gt_base(i: VOut, @builtin(front_facing) ff: bool) -> SurfOut {
     var o: SurfOut;
     o.c = vec4<f32>(clamp(sn.rgb * i.col.rgb * (255.0 / 128.0), vec3<f32>(0.0), vec3<f32>(1.0)), gt_written(i, t.a) * i.ealpha * (1.0 - sn.a));
     o.d = surface_depth(gs_z_of(i.pos.z, i.flags));
+    o.c = vec4<f32>(scuffed(i, o.c.rgb), o.c.a);  // (the added cars' scuffs)
     if ((i.id & 0x80000000u) != 0u) { o.c = vec4<f32>(mix(o.c.rgb, highlight_of(i.id), 0.5), o.c.a); }  // (a ghost car's tint)
     return o;
 }
@@ -974,6 +995,7 @@ fn fs_s_gt_colour(i: VOut, @builtin(front_facing) ff: bool) -> SurfOut {
     var o: SurfOut;
     o.c = vec4<f32>(clamp(sn.rgb * i.col.rgb * (255.0 / 128.0), vec3<f32>(0.0), vec3<f32>(1.0)), max(t.a, sn.a));
     o.d = surface_depth(gs_z_of(i.pos.z, i.flags));
+    o.c = vec4<f32>(scuffed(i, o.c.rgb), o.c.a);  // (the added cars' scuffs)
     if ((i.id & 0x80000000u) != 0u) { o.c = vec4<f32>(mix(o.c.rgb, highlight_of(i.id), 0.5), o.c.a); }  // (a ghost car's tint)
     return o;
 }
@@ -986,8 +1008,7 @@ fn fs_s_gt_alpha(i: VOut, @builtin(front_facing) ff: bool) -> SurfOut {
     o.d = surface_depth(gs_z_of(i.pos.z, i.flags));
     return o;
 }
-@fragment
-fn fs_s_gt_reflect(i: VOut, @builtin(front_facing) ff: bool) -> SurfOut {
+fn gt_reflect_plain(i: VOut, ff: bool) -> SurfOut {
     if (see_through(i.id, i.pos)) { discard; }
     if (view_of(i.flags) != 0u) { discard; }  // (H119: the car tester's texture / UV views: no reflection at all)
     if (i.facing < -0.02) { discard; }
@@ -1001,6 +1022,8 @@ fn fs_s_gt_reflect(i: VOut, @builtin(front_facing) ff: bool) -> SurfOut {
     o.d = surface_depth(gs_z(i.pos.z));
     return o;
 }
+@fragment
+fn fs_s_gt_reflect(i: VOut, @builtin(front_facing) ff: bool) -> SurfOut { return gt_reflect_plain(i, ff); }
 // (before a car's passes) the frame alpha under its reflection layers locked: NFS's scene has GT's 0x80 nowhere, so a layer's
 // polygons reaching past the car's own drawn texels (the mirror's glass plate over the road) would reflect there
 @fragment
@@ -3227,7 +3250,9 @@ void game_lamps(std::uint64_t frame, std::uint32_t model, const std::array<float
     const float ul = std::sqrt(up[0] * up[0] + up[1] * up[1] + up[2] * up[2]);
     for (int k = 0; k < 3; ++k) fwd[k] /= fl, up[k] = ul > 1e-6f ? up[k] / ul : 0.0f;
     float beam[3];
-    for (int k = 0; k < 3; ++k) beam[k] = fwd[k] - 0.08f * up[k];
+    // (the lead, 2026-12-25: "the headlights point straight down to the road, could we raise them ... like real life adjustment") the axis 0.035 down (2 degrees, a
+    // real low beam's aim), was 0.08 (4.6); rt_headlight's level and cut-off with it
+    for (int k = 0; k < 3; ++k) beam[k] = fwd[k] - 0.035f * up[k];
     const float bl = std::sqrt(beam[0] * beam[0] + beam[1] * beam[1] + beam[2] * beam[2]);
     for (float &b : beam) b /= bl;
     const std::uint32_t list = ri + 0x368u;
@@ -3252,7 +3277,8 @@ void game_lamps(std::uint64_t frame, std::uint32_t model, const std::array<float
             const float night = dark >= 1.0f ? 3.0f : 1.0f;
             const float i = 2.5f * dark * night * gain * at(K::head_light) * std::clamp(0.65f / (height + 0.12f), 0.5f, 1.8f);
             l.v[3] = at(K::head_throw), l.v[4] = beam[0], l.v[5] = beam[1], l.v[6] = beam[2], l.v[7] = std::cos(at(K::head_spread) * 0.5f * 3.14159265f / 180.0f + 0.03f);
-            l.v[8] = i, l.v[9] = i * 0.93f, l.v[10] = i * 0.82f, l.v[11] = 2.0f + std::clamp(at(K::head_on_cars) / night, 0.0f, 1.0f);
+            // (the lead, 2026-12-25: "plain white now ... a bit warm not too much ... mid 2000s warm") a halogen's ~3900 K (was 0.93 / 0.82, ~5000 K)
+            l.v[8] = i, l.v[9] = i * 0.85f, l.v[10] = i * 0.71f, l.v[11] = 2.0f + std::clamp(at(K::head_on_cars) / night, 0.0f, 1.0f);
             return i > 0;
     };
     // where the car ends (its own x): the GT body drawn in its place, else the game's model's box (eSolid AABBMin +0x40)
@@ -5129,10 +5155,10 @@ fn rt_headlight(lp: RtLamp, to: vec3<f32>, dist: f32, ndl: f32, level: f32) -> v
     if (ahead <= 0.05) { return vec3<f32>(0.0); }
     let side = normalize(vec3<f32>(-f.y, f.x, 1e-6));
     let x = dot(v, side) / ahead / max(rfog.refl3.y, 0.01);
-    let y = dot(v, cross(f, side)) / ahead;  // (the axis points 0.08 down: level is 0.08)
+    let y = dot(v, cross(f, side)) / ahead;  // (the axis points 0.035 down: level is 0.035)
     if (abs(x) >= 1.0) { return vec3<f32>(0.0); }
     let wide = pow(1.0 - x * x, rfog.refl3.z);
-    let top = 0.08 + rfog.studio.y;  // (the studio's height: how far over level)
+    let top = 0.035 + rfog.studio.y;  // (the studio's height: how far over level)
     let tall = mix(1.0, 0.05, smoothstep(top - 0.02, top + 0.04, y)) * smoothstep(-0.60, -0.12, y);
     let hold = pow(clamp(1.0 - dist / lp.pos.w, 0.0, 1.0), rfog.refl3.w);
     return min(lp.col.rgb * (wide * tall * hold * mix(min(ndl * max(dist, 1.0) / 0.65, 2.0), 1.0, smoothstep(0.70, 0.90, level))), vec3<f32>(8.0));
@@ -5477,7 +5503,30 @@ fn rt_lamps(wp: vec3<f32>, n: vec3<f32>, beams_only: bool, px: vec2<f32>) -> vec
         let faces = smoothstep(0.05, 0.30, dot(n, best_l));
         if (faces > 0.0) { sum -= best * faces * (1.0 - rt_reaches(wp + best_l * 0.5, best_l, best_d - 0.5)); }
     }
-    if (best_amount > 0.04 && !beams_only) { sum -= best * (1.0 - rt_reaches(wp + n * 0.02 * sign(dot(n, best_l)) + vec3<f32>(0.0, 0.0, 0.12 * smoothstep(0.70, 0.90, abs(n.z))), best_l, best_d)); }
+    // (the lead, 2026-12-25: the lamps' shadows "a bit soft on the edge ... surgical right now") the ray to a point on the lamp's face, 30 cm across, not
+    // its middle: the quad's four pixels four rings of it (turned a pixel, fixed: no crawl), half of each answer the quad's mean over the pixels that want one -
+    // a penumbra that widens with the shadow's distance from what casts it, as a real lamp's. Still one ray a pixel
+    let want = best_amount > 0.04 && !beams_only;
+    if (rt_quad_any(want)) {
+        var vis = 1.0;
+        if (want) {
+            let o = wp + n * 0.02 * sign(dot(n, best_l)) + vec3<f32>(0.0, 0.0, 0.12 * smoothstep(0.70, 0.90, abs(n.z)));
+            let a = select(vec3<f32>(0.0, 0.0, 1.0), vec3<f32>(1.0, 0.0, 0.0), abs(best_l.z) > 0.9);
+            let t1 = normalize(cross(best_l, a));
+            let t2 = cross(best_l, t1);
+            let q = f32(rt_quad_id(px));
+            let ang = q * 1.5707963 + fract(52.9829189 * fract(0.06711056 * px.x + 0.00583715 * px.y)) * 6.2831853;  // (turned a pixel, fixed: no two alike)
+            let r = 0.5 * 0.30 * sqrt((q + 0.5) * 0.25);
+            let to_p = wp + best_l * best_d + (t1 * cos(ang) + t2 * sin(ang)) * r - o;
+            let d_p = length(to_p);
+            vis = rt_reaches(o, to_p / d_p, d_p);
+        }
+        let w = select(0.0, 1.0, want);
+        let mean_w = rt_quad_mean(w);
+        // (the lead: "lets not make it blocky") half the pixel's own answer, half the quad's: no 2 x 2 block of one value
+        let soft = select(vis, 0.5 * vis + 0.5 * rt_quad_mean(vis * w) / max(mean_w, 0.25), mean_w > 0.0);
+        if (want) { sum -= best * (1.0 - clamp(soft, 0.0, 1.0)); }
+    }
     return sum;
 }
 
@@ -5983,6 +6032,7 @@ fn fs_s_gt_base_rt(i: VOut, @builtin(front_facing) ff: bool) -> SurfOut {
     o.c = vec4<f32>(gt_snow_cap(rt_lit_lamp(clamp(sn.rgb * col * (255.0 / 128.0), vec3<f32>(0.0), vec3<f32>(1.0)), sn.rgb, i.flags), sn.a), gt_written(i, t.a) * i.ealpha * (1.0 - sn.a));
     if (RT_FALLBACK_DEBUG && rt_fell_back) { o.c = vec4<f32>(1.0, 0.0, 1.0, o.c.a); }
     o.d = surface_depth(gs_z_of(i.pos.z, i.flags));
+    o.c = vec4<f32>(scuffed(i, o.c.rgb), o.c.a);  // (the added cars' scuffs)
     if ((i.id & 0x80000000u) != 0u) { o.c = vec4<f32>(mix(o.c.rgb, highlight_of(i.id), 0.5), o.c.a); }  // (a ghost car's tint)
     return o;
 }
@@ -5996,6 +6046,7 @@ fn fs_s_gt_colour_rt(i: VOut, @builtin(front_facing) ff: bool) -> SurfOut {
     var o: SurfOut;
     o.c = vec4<f32>(gt_snow_cap(rt_lit_lamp(clamp(sn.rgb * col * (255.0 / 128.0), vec3<f32>(0.0), vec3<f32>(1.0)), sn.rgb, i.flags), sn.a), max(t.a, sn.a));
     o.d = surface_depth(gs_z_of(i.pos.z, i.flags));
+    o.c = vec4<f32>(scuffed(i, o.c.rgb), o.c.a);  // (the added cars' scuffs)
     if ((i.id & 0x80000000u) != 0u) { o.c = vec4<f32>(mix(o.c.rgb, highlight_of(i.id), 0.5), o.c.a); }  // (a ghost car's tint)
     return o;
 }
@@ -6039,7 +6090,6 @@ fn fs_s_gt_reflect_rt(i: VOut, @builtin(front_facing) ff: bool) -> SurfOut {
     o.d = surface_depth(gs_z(i.pos.z));
     return o;
 }
-
 @fragment
 fn fs_s_env_rt(i: VOut, @builtin(front_facing) ff: bool) -> SurfOut {
     if (see_through(i.id, i.pos)) { discard; }
@@ -6846,10 +6896,10 @@ var<private> rt_car_tint: vec4<f32> = vec4<f32>(1.0, 1.0, 1.0, 0.0);  // (rt_bou
 // (H157, the lead 2026-12-16: "the paint and the reflection dont get lit by this new bake? ... i dont see a dramatic difference") all the light
 // on a car's point by how the baked colours differ from EA's round the car, on that side; as bright as before; the studio's "Baked light"
 fn rt_bake_light(c: vec3<f32>) -> vec3<f32> {
-    if (rt_car_tint.w < 0.5 || rfog.refl3.x <= 0.0) { return c; }
+    if (rt_car_tint.w <= 0.0 || rfog.refl3.x <= 0.0) { return c; }
     let y = vec3<f32>(0.2126, 0.7152, 0.0722);
     let r = pow(rt_car_tint.rgb / max(dot(rt_car_tint.rgb, y), 1e-3), vec3<f32>(rfog.refl3.x));
-    return c * (r / max(dot(r, y), 1e-3));
+    return mix(c, c * (r / max(dot(r, y), 1e-3)), rt_car_tint.w);  // (by how much of the normal's light comes from tinted faces: rt_bounce)
 }
 fn rt_bounce(n: vec3<f32>) -> vec3<f32> {
     if ((RT_ABL & 128u) != 0u) { return vec3<f32>(1.0); }
@@ -6893,8 +6943,15 @@ fn rt_bounce(n: vec3<f32>) -> vec3<f32> {
     let n2 = n * n;
     let f = rprobes.p[k].face;
     let t = rprobes.p[k].tint;
-    rt_car_tint = n2.x * select(t[0], t[1], n.x < 0.0) + n2.y * select(t[2], t[3], n.y < 0.0) + n2.z * select(t[4], t[5], n.z < 0.0);
-    rt_car_tint.w = select(0.0, 1.0, rt_car_tint.w > 0.0);
+    // (the lead's F9, 2026-12-25: blocky patches and speckle on the paint, moving with the car) the faces' tints by how much the normal faces each, only the
+    // faces that have one (w 1) counted, and how much tint there is (w) as smooth as the faces' weights - it was all or nothing (w > 0 of the sum), so where
+    // the normal crossed from a tinted face to an untinted one the baked colours snapped on and off: hard edges along the polygons, flicker by the pixel
+    let tx = select(t[0], t[1], n.x < 0.0);
+    let ty = select(t[2], t[3], n.y < 0.0);
+    let tz = select(t[4], t[5], n.z < 0.0);
+    let tw = vec3<f32>(n2.x * select(0.0, 1.0, tx.w > 0.0), n2.y * select(0.0, 1.0, ty.w > 0.0), n2.z * select(0.0, 1.0, tz.w > 0.0));
+    let tsum = tw.x + tw.y + tw.z;
+    rt_car_tint = vec4<f32>((tx.rgb * tw.x + ty.rgb * tw.y + tz.rgb * tw.z) / max(tsum, 1e-6), clamp(tsum, 0.0, 1.0));
     let b = n2.x * select(f[0].rgb, f[1].rgb, n.x < 0.0) + n2.y * select(f[2].rgb, f[3].rgb, n.y < 0.0) + n2.z * select(f[4].rgb, f[5].rgb, n.z < 0.0);
     // (the lead 2026-11-20 R1: the car darker than the game's) the game's ambient already holds the ground's light: the probe
     // only moves it round the car (toward the open sky, away from the road) and tints it - over its six faces its mean
@@ -6913,7 +6970,11 @@ fn rt_smooth_n(i: VOut, nv: vec3<f32>) -> vec3<f32> {
     let nm = normalize(i.mr) - v;
     if (dot(nm, nm) < 1e-8) { return nv; }
     let n = normalize((u.world * vec4<f32>(normalize(nm), 0.0)).xyz);
-    return select(-n, n, dot(n, nv) >= 0.0);  // (either way round VU1 takes the view, R - V lies along the normal)
+    // (the lead's F9, 2026-12-25: blocky patches and speckle on the paint, moving with the car) R - V = -2 (V.n) n is on the eye's side of the surface whichever
+    // way the vertex normal points, so it is used as it is: it was turned round wherever the face's own normal (the screen's cross product) disagreed with it,
+    // which on a coarse body is whole triangles and their edges - the bounce probe's sky face swapped for the road's, a step of 1.25 / 0.8 (NFS_RT_ABL=128:
+    // clean; the face normal alone: the patches)
+    return n;
 }
 // the half-resolution reflection at this pixel along wr: its four nearest blocks, each by the bilinear weight and how alike
 // its traced direction is to this one (another surface reflects elsewhere); w < 0: none here (the draw traces its own)
@@ -8638,13 +8699,17 @@ void make() {
     wgpuQueueWriteBuffer(g.queue, g_table, 0, off, sizeof off);
 }
 // the draws' group 0: three entries as ever, with these three
+// (the added cars' scuffs) after the snow's slots: SKRATCHES' width, height and pixels (kShader SCRATCH_AT)
+constexpr std::uint32_t kScratchAt = native::car_snow::kSlots * native::car_snow::kSlotWords, kScratchWords = 2 + 256 * 64;
+static_assert(kScratchAt == 1433760u, "kShader's SCRATCH_AT");
+constexpr std::uint64_t kPaintedBytes = (std::uint64_t{kScratchAt} + kScratchWords) * 4;
 std::size_t entries(WGPUBindGroupEntry *e) {
     if (!g_painted) {
-        g_painted = make_buffer(std::uint64_t{native::car_snow::kSlots} * native::car_snow::kSlotWords * 4, WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst);
+        g_painted = make_buffer(kPaintedBytes, WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst);
     }
     const std::size_t last = ground_sun::possible() ? 6 : 3;
     e[last] = WGPU_BIND_GROUP_ENTRY_INIT;
-    e[last].binding = 8, e[last].buffer = g_painted, e[last].size = std::uint64_t{native::car_snow::kSlots} * native::car_snow::kSlotWords * 4;
+    e[last].binding = 8, e[last].buffer = g_painted, e[last].size = kPaintedBytes;
     if (last == 3) return 4;
     make();
     for (int k = 3; k < 6; ++k) e[k] = WGPU_BIND_GROUP_ENTRY_INIT;
@@ -8674,6 +8739,19 @@ void write_table(const ground_sun::State &s) {
 void pump() {
     for (native::car_snow::Upload u; g_painted && native::car_snow::next_upload(u);)
         wgpuQueueWriteBuffer(g.queue, g_painted, std::uint64_t{u.slot} * native::car_snow::kSlotWords * 4, u.words.data(), u.words.size() * 4);
+    if (g_painted) {  // (the added cars' scuffs) SKRATCHES' pixels, when the game has it (anew)
+        static TextureRef sent;
+        const TextureRef t = native::gt3_body::scratches();
+        const DecodedTexture *im = t ? &t->image : nullptr;
+        if (t != sent && im && im->width > 0 && im->height > 0 && static_cast<std::size_t>(im->width) * static_cast<std::size_t>(im->height) <= kScratchWords - 2 &&
+            im->rgba.size() >= static_cast<std::size_t>(im->width) * static_cast<std::size_t>(im->height) * 4) {
+            std::vector<std::uint32_t> words(2 + static_cast<std::size_t>(im->width) * static_cast<std::size_t>(im->height));
+            words[0] = static_cast<std::uint32_t>(im->width), words[1] = static_cast<std::uint32_t>(im->height);
+            std::memcpy(words.data() + 2, im->rgba.data(), (words.size() - 2) * 4);
+            wgpuQueueWriteBuffer(g.queue, g_painted, std::uint64_t{kScratchAt} * 4, words.data(), words.size() * 4);
+            sent = t;
+        }
+    }
     if (g_seen == ground_sun::version() && !g_file) return;
     if (!ground_sun::possible()) return;
     static const ground_sun::File *held = nullptr;  // (whose pages the picture has)
@@ -9391,7 +9469,7 @@ std::mutex g_load_ids_lock;
 std::vector<std::uint64_t> &g_load_ids = *new std::vector<std::uint64_t>;
 std::atomic<std::uint32_t> g_cache_sweep_us{0};
 bool memory_log_on() {
-    static const bool on = [] { const char *v = std::getenv("PS2_MEMORY_LOG"); return v && *v == '1'; }();
+    static const bool on = [] { const char *v = std::getenv("PS2_MEMORY_LOG"); return v && (*v == '1' || *v == '2'); }();  // (2: the render targets listed too)
     return on;
 }
 template <class Map, class Skip, class Bytes> std::string by_load(const Map &map, const Skip &skip, const Bytes &bytes) {
@@ -15159,7 +15237,9 @@ bool compose_draw(const GpuDraw &draw, const ComposeContext &ctx) {
     const bool poly = !draw.poly.empty();
     if (!poly && !draw.mesh) return false;
     if (poly && upscale::on() && upscale::hold(draw, ctx)) return true;  // (H131 R6: the HUD, drawn after the scene at its read-out)
-    if (draw.world_shadow && rt::world_shadows_on()) return true;  // (R2: the game's shadow overlay, traced instead)
+    // (R2: the game's shadow overlay, traced instead) (the lead, 2026-12-25: "remove the painted tree shadows" on Palm City Night: the sunset's
+    // SHD_ overlays are not drawn there, traced or not)
+    if (draw.world_shadow && (rt::world_shadows_on() || native::night::on())) return true;
     evict_slice();  // H40
     ground_gpu::pump();  // (H157)
     if (cs_.on) cs_.add(ComposeStats::kEvict, t_);
@@ -15400,7 +15480,9 @@ bool compose_draw(const GpuDraw &draw, const ComposeContext &ctx) {
     if (cs_.on) cs_.add(ComposeStats::kPendingNew, t_);
     Small<int, 16> entries;  // eStripEntry of each part, for its Part record
     // (H157) EA's painted shadows are not drawn where the baked ones lie (tuning/bake/route<N>.txt ea_shadow: a piece with its middle there stays)
-    const bool no_overlays = !poly && draw.blend && ground_sun::ready() && ground_sun::ours_at((mp_->bmin[0] + mp_->bmax[0]) * 0.5f, (mp_->bmin[1] + mp_->bmax[1]) * 0.5f);
+    // (the lead, 2026-12-25, the night tracks: "those canopy shadows, look like black sphagetti") the painted shadow strips (a SHAD texture in the road's
+    // own models, not the SHD_ ones) left out at night as where the baked shadows lie
+    const bool no_overlays = !poly && draw.blend && (native::night::on() || (ground_sun::ready() && ground_sun::ours_at((mp_->bmin[0] + mp_->bmax[0]) * 0.5f, (mp_->bmin[1] + mp_->bmax[1]) * 0.5f)));
     if (poly) {  // one part: the quads (base vertex filled in when their vertices get their place in the batch)
         if (draw.poly.size() % 4 || draw.poly.size() / 4 > kPolyQuads) return false;
         d.parts.push_back({0, static_cast<std::uint32_t>(draw.poly.size() / 4 * 6), 0});

@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <mutex>
@@ -137,6 +138,14 @@ void tick() {
     if (info == have_info && now < next) return;
     have_info = info;
     next = now + std::chrono::milliseconds(250);
+    // (the lead, 2026-12-25: "I want it to do as a whole") the Reflections group is one for every track: reflections.txt, its
+    // reflect_* lines over the track's (a track file's own reflect_* lines are not read)
+    const std::string all = dir + "/reflections.txt";
+    std::error_code all_ec;
+    const std::filesystem::file_time_type all_t = std::filesystem::last_write_time(all, all_ec);
+    static std::filesystem::file_time_type all_seen{};
+    const bool all_new = all_t != all_seen;
+    all_seen = all_t;
     std::string path;  // (none: the front end)
     std::filesystem::file_time_type t{};
     if (info) {  // TrackInfo +0x41 the track's number, +0x44 its time of day (as rt_tune's profiles)
@@ -149,14 +158,19 @@ void tick() {
         if (const std::string own = native::test_maps::file((std::to_string(guest::rd<std::uint8_t>(info + 0x41)) + "_" + std::to_string(static_cast<std::int16_t>(guest::rd<std::uint16_t>(info + 0x44))) + ".txt").c_str()); !own.empty())
             path = own, t = std::filesystem::last_write_time(own, ec);
     }
-    if (path == have && t == seen) return;
+    if (path == have && t == seen && !all_new) return;
     have = path, seen = t;
-    const Values v = path.empty() ? defaults() : read(path);
+    Values v = path.empty() ? defaults() : read(path);
+    {
+        const Values r = all_ec ? defaults() : read(all);
+        for (std::size_t i = 0; i < kCount; ++i)
+            if (std::strncmp(kRows[i].name, "reflect_", 8) == 0) v[i] = r[i];
+    }
     {
         std::lock_guard lock(g_mutex);
         g_values = v;
     }
-    if (!path.empty()) std::fprintf(stderr, "[studio] %s: reflections %.0f %%\n", path.c_str(), v[0] * 100.0f);
+    if (!path.empty() || !all_ec) std::fprintf(stderr, "[studio] %s%s: reflections %.0f %%\n", path.empty() ? "-" : path.c_str(), all_ec ? "" : " + reflections.txt", v[0] * 100.0f);
 }
 
 }  // namespace native::studio

@@ -49,6 +49,10 @@ namespace native { void game_mode_changed(); }  // (H127, gpu_renderer.cpp)
 #include <set>
 #include <string>
 
+namespace native::track_editor_menu {
+void frame();  // (the track select's Locked panel)
+}
+
 namespace {
 
 // A replacement call, with NFS_GS_LEFTOVER_LOG's count of what it left to the PS2 path (a reason set: a fallback)
@@ -279,6 +283,7 @@ bool display_frame(ps2::Cpu &c) {
     native::car_trace::autodrive(c);  // NFS_AUTODRIVE=1: the player's car driven by the game's AI (H112)
     native::menu_dump::frame();
     native::menu_live::frame();
+    native::track_editor_menu::frame();  // (the track select's Locked panel: Palm City Night without ray tracing)
     native::car_trace::frame();  // NFS_CAR_TRACE: the car against the collision under it (falls, resets)  // the roads past opened barriers given collision (Modern, NFS_OPEN_BARRIERS)
     native::models_frame_end();
     native::light_log_frame_end();

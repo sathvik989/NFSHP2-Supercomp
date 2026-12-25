@@ -620,6 +620,8 @@ MAC_PLIST = """<?xml version="1.0" encoding="UTF-8"?>
 	<string>13.0</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.racing-games</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>LAN Play: races with the other machines on your network.</string>
 </dict>
 </plist>
 """
@@ -802,7 +804,9 @@ def install_program(cfg, g, log):
             shutil.copy2(p, d)
     if cfg.target == 'macos':
         try:                                     # (the bundle sealed with the ad-hoc signature its program already has)
-            subprocess.run(['codesign', '--force', '--deep', '--sign', '-', program(cfg, g)], check=True, timeout=120,
+            # (--identifier: the bundle's own, not the program's file name "ps2run" - macOS's permissions go by it; the Local Network one for
+            # LAN Play, 2026-12-26: without NSLocalNetworkUsageDescription every race packet to another machine was "No route to host")
+            subprocess.run(['codesign', '--force', '--deep', '--sign', '-', '--identifier', 'org.ps2port.nfshp2', program(cfg, g)], check=True, timeout=120,
                            capture_output=True)
         except (OSError, subprocess.SubprocessError) as e:
             log('the app bundle: not signed (%s); it runs without' % e)
@@ -823,6 +827,7 @@ class InstallGame(Step):
         progress(0.2)
         install_files(cfg, g, log, progress)
         game_icon(cfg, g, log)
+        button_icons(cfg, g, log)
         log('The game is installed in: ' + g)
         log('Start it with: ' + start)
         progress(1.0)
@@ -845,6 +850,7 @@ class PS5GameFiles(Step):
         g = ps5_game_files(cfg)
         os.makedirs(g, exist_ok=True)
         install_files(cfg, g, log, progress, copy_image=False)
+        button_icons(cfg, g, log)  # (2026-12-25: the button icons and the S / M / L letters, as the PC install)
         progress(1.0)
 
     def done(self, cfg):
@@ -869,6 +875,25 @@ def game_icon(cfg, g, log):
             write_desktop_file(os.path.join(g, GAME_NAME + '.desktop'), program(cfg, g), g, icon)
         except OSError as e:
             log('the game folder\'s desktop launcher: not made (%s); the program runs without it' % e)
+
+
+def button_icons(cfg, g, log):
+    """(the lead 2026-12-25: "ship the button pictures as files") the pads' and the keyboard's button icons (Kenney, CC0) and their
+    pictures made ahead (resources/button_icons/made: ours alone) into the game's data/button_icons; the finished pictures
+    (made/cache: the game's own glyphs are in them) are made by the game at its first start, not shipped."""
+    src = os.path.join(cfg.source, 'resources', 'button_icons')
+    if not os.path.isdir(src):
+        log('the button icons: not in the source (%s); the game shows its own button pictures' % src)
+        return
+    dst = os.path.join(g, 'data', 'button_icons')
+    shutil.copytree(src, dst, dirs_exist_ok=True, ignore=shutil.ignore_patterns('cache', '*.part'))
+    # (2026-12-25) the Select Rims S / M / L letters (ours: scripts/size_swatches.py) where customize.cpp reads them
+    ui = os.path.join(cfg.source, 'resources', 'ui')
+    if os.path.isdir(ui):
+        os.makedirs(os.path.join(g, 'data', 'exports', 'ui'), exist_ok=True)
+        for f in os.listdir(ui):
+            if f.endswith('.rgba'):
+                shutil.copy2(os.path.join(ui, f), os.path.join(g, 'data', 'exports', 'ui', f))
 
 
 def desktop_entry(target, folder, icon):
@@ -1047,7 +1072,7 @@ def modern_steps(cfg):
     if cfg.mode != 'modern' or cfg.target not in MODERN_TARGETS:
         return []
     from .modern import cars, cardata, layout, police, tracks
-    return cars.build_steps(cfg) + [cardata.CarData(), police.PoliceSkins(), cars.police_edits(), cars.AutoSnow(), cars.Afterfire()] + tracks.steps(cfg) + [layout.ModernData()]
+    return cars.build_steps(cfg) + [cardata.CarData(), police.PoliceSkins(), cars.police_edits(), cars.AutoSnow(), cars.Afterfire(), cars.Exhausts(), cars.TestMapBakes()] + tracks.steps(cfg) + [layout.ModernData()]
 
 
 def modern_download_steps(cfg):

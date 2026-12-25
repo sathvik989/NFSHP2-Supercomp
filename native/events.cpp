@@ -132,7 +132,8 @@ int g_blurb_number = 0;   // the new event the details blurb redraws ("Event %d"
 int g_raced_number = 0;  // (2026-12-23) the event set up last (set_race): a new one's results say its label, not its number (text())
 
 // (the release, cut 1) the events earned: the release, unless its Graphics page's Unlock All row is on (the lead 2026-12-24)
-bool earned() { return native::release_build() && !native::settings_menu::everything_unlocked(); }
+// (the lead 2026-12-25: "The graphics page is the end all say all") the development build too
+bool earned() { return !native::settings_menu::everything_unlocked(); }
 
 bool get_status(ps2::Cpu &c) {
     static bool reentry = false;  // (GetStatus asks itself for the bonus event's prerequisites: those run as they are)
@@ -1426,7 +1427,7 @@ int file_reward(ps2::Cpu &c, bool track, int item, int dir) {
             if (won) out |= 1;
         }
     // (the lead 2026-12-24: Unlock All opens "every event, car, track") our rewards too, while the release's row is on
-    if (out && native::release_build() && native::settings_menu::everything_unlocked()) out |= 1;
+    if (out && native::settings_menu::everything_unlocked()) out |= 1;  // (every build: the page decides, the lead 2026-12-25)
     return out;
 }
 // the game's events' lists without / with the file's rewards (for asking the game its own condition)
