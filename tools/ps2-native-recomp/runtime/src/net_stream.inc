@@ -58,7 +58,7 @@ struct Device {
     // its broadcasts through; the lobby works by them) a broadcast copy of what goes to this device, to its port on its network, while a packet to it
     // is refused or it has not shown for 1.5 s that it hears this one (its answers to the pings, its tellings of our bundles)
     sockaddr_in all{};                    // its network's broadcast address, its port
-    std::int64_t hears_us_ms = 0;  // when it last showed it hears this device (steady clock, ms; 0: never; read and written through std::atomic_ref)
+    std::int64_t hears_us_ms = 0;  // when it last showed it hears this device (steady clock, ms; 0: never; read and written with the compiler's __atomic calls: the PS5's library has no std::atomic_ref)
     std::uint64_t broadcast_copies = 0;
     bool told_broadcast = false;
     // (once needed, for the whole session: the Mac refuses packets to it from one machine as well - it heard us only by the copies, and when they
@@ -134,7 +134,7 @@ void send_one(int k, const std::uint8_t *data, int bytes) {
     Device &d = g.d[k];
     const bool refused = ps2::sock::send_to(g.fd, data, static_cast<std::size_t>(bytes), d.to) < 0;
     if (refused) ++d.send_failed, g.send_errno = ps2::sock::last_error(), g.send_bytes = bytes;
-    const std::int64_t heard = std::atomic_ref<std::int64_t>(d.hears_us_ms).load(std::memory_order_relaxed);
+    const std::int64_t heard = __atomic_load_n(&d.hears_us_ms, __ATOMIC_RELAXED);
     if (!d.all.sin_port) return;
     if (refused || (!heard && now_ms() - g.start_ms >= 2000)) d.keep_broadcast = true;  // (refused here, or two seconds in and it shows no sign of hearing us)
     if (!d.keep_broadcast) return;
@@ -235,7 +235,7 @@ void receive_loop() {
                 continue;
             }
             if (kind == kPong && got == 28) {
-                std::atomic_ref<std::int64_t>(g.d[from].hears_us_ms).store(now_ms(), std::memory_order_relaxed);  // (it answered our ping: it hears us)
+                __atomic_store_n(&g.d[from].hears_us_ms, now_ms(), __ATOMIC_RELAXED);  // (it answered our ping: it hears us)
                 std::int64_t then, theirs;
                 std::memcpy(&then, b + 12, 8), std::memcpy(&theirs, b + 20, 8);
                 const std::int64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -281,7 +281,7 @@ void receive_loop() {
             for (int i = 0; i < b[16] && 17 + 9 * (i + 1) <= static_cast<int>(got); ++i) {
                 const std::uint8_t *t = b + 17 + 9 * i;
                 if (t[0] != g.me) continue;
-                std::atomic_ref<std::int64_t>(d.hears_us_ms).store(now_ms(), std::memory_order_relaxed);  // (it tells of our bundles: it hears us)
+                __atomic_store_n(&d.hears_us_ms, now_ms(), __ATOMIC_RELAXED);  // (it tells of our bundles: it hears us)
                 std::uint32_t newest, bits;
                 std::memcpy(&newest, t + 1, 4), std::memcpy(&bits, t + 5, 4);
                 for (std::uint32_t k = 0; k < 32; ++k) {
@@ -443,7 +443,7 @@ bool begin(const std::string &spec) {
         d.rx_any = false, d.rx_no = d.rx_bits = 0;
         d.sent_ring.clear();
         if (k < g.count && k != g.me) d.sent_ring.assign(static_cast<std::size_t>(kSentRing), Sent{});
-        std::atomic_ref<std::int64_t>(d.hears_us_ms).store(0, std::memory_order_relaxed), d.broadcast_copies = 0, d.told_broadcast = d.keep_broadcast = false;
+        __atomic_store_n(&d.hears_us_ms, std::int64_t{0}, __ATOMIC_RELAXED), d.broadcast_copies = 0, d.told_broadcast = d.keep_broadcast = false;
         d.bundle_no = 0, d.thin = 1, d.ping_recent = d.ping_slow = 0, d.send_failed = 0, d.wire_bytes = d.bundles = d.thinned = 0;
         for (std::uint32_t &t : d.told) t = 0;
         for (Slot &sl : d.slot) sl.bytes = 0, sl.seq = 0;
