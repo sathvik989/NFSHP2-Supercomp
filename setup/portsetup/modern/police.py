@@ -213,6 +213,25 @@ def check_paint(m, car, paint_path):
             'same_as_ground': same}
 
 
+def made_from(cfg):
+    """The police skins' inputs as one fingerprint: the shipped liveries (data/modern/cop_skins) and our edits to the skins (police_edits)"""
+    import hashlib
+    from . import layout
+    h = hashlib.sha256()
+    shipped = layout.shipped(cfg, 'cop_skins')
+    for name in sorted(os.listdir(shipped)) if os.path.isdir(shipped) else []:
+        p = os.path.join(shipped, name)
+        if os.path.isfile(p):
+            h.update(name.encode() + b'\0')
+            with open(p, 'rb') as f:
+                h.update(hashlib.sha256(f.read()).digest())
+    edits = os.path.join(cfg.source, 'data', 'modern', 'police_edits', 'edits.json')
+    if os.path.isfile(edits):
+        with open(edits, 'rb') as f:
+            h.update(b'edits\0' + hashlib.sha256(f.read()).digest())
+    return 'skins1 ' + h.hexdigest()
+
+
 class PoliceSkins(Step):
     """The Modern-mode police skins into <data>/export/cop_skins (layout.py's data folder)."""
     name = 'Make the police skins (Modern mode)'
@@ -243,13 +262,27 @@ class PoliceSkins(Step):
             make_car(m, car, shipped, out, log)
             progress((i + 1) / len(cars))
         tidy(out)
+        # (2026-12-26) what they were made from, and our edits applied again on top of the new skins (their step's stamp emptied)
+        with open(os.path.join(out, '.edits_done'), 'w'):
+            pass
+        with open(os.path.join(out, '.skins_done'), 'w') as f:
+            f.write(made_from(cfg))
+
 
     def done(self, cfg):
         from . import layout
         out = layout.cop_skins(cfg)
         # (the GT-bodied ones too, when their added car is made: a run stopped at one left the NFS cars' skins done)
         cars = list(CARS) + [c for c in GT_CARS if os.path.exists(os.path.join(layout.exports(cfg), GT_CARS[c]))]
-        return all(os.path.exists(os.path.join(out, c + '_COP_SKIN1.rgba')) for c in cars)
+        if not all(os.path.exists(os.path.join(out, c + '_COP_SKIN1.rgba')) for c in cars):
+            return False
+        # (2026-12-26, the clean Mac install: the 360 Spider's skin black from an old edit; the skins counted as made whatever the setup
+        # shipped) made again when the shipped liveries or our edits to them changed
+        try:
+            with open(os.path.join(out, '.skins_done')) as f:
+                return f.read() == made_from(cfg)
+        except OSError:
+            return False
 
 
 def main(argv):
