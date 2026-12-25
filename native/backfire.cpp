@@ -42,7 +42,9 @@ constexpr int kFirstGear = 2;  // (0 reverse, 1 neutral)
 constexpr float kStep = 1.0f / 60.0f;
 constexpr float kFlat = 0.9f;  // GT4's: a gear change at over 90 % throttle
 // (the lead, 2026-12-20: "there should also be a downshift flame, a flame on off throttle after 77% max rpm")
-constexpr float kLiftRPM = 0.77f, kBurbleRPM = 0.5f, kDownRPM = 0.5f /* (a downshift: the engine turning, not the car rolling to a stop) */;
+// (the lead, 2026-12-25: "backfire should place on every gear change and off throttle when rpm is 70% of SHIFT POINT RPM") 70 % of the shift point,
+// and every one fires (the class only says whether the car backfires at all)
+constexpr float kLiftRPM = 0.70f, kBurbleRPM = 0.5f, kDownRPM = 0.5f /* (a downshift: the engine turning, not the car rolling to a stop) */;
 
 float ldf(std::uint32_t a) { const std::uint32_t w = ps2::ld32(a); float f; std::memcpy(&f, &w, 4); return f; }
 float env(const char *name, float dflt) { const char *e = std::getenv(name); return e ? static_cast<float>(std::atof(e)) : dflt; }
@@ -62,16 +64,16 @@ struct Files {
     bool ok = false;
     Model model[2];
     Sound sound[2];
-    Sound played[3];  // the lead's three (mixes)
+    Sound played[2];  // the lead's two (2026-12-25: the 45 % mix ditched - "lets ditch the 45 percent one")
     Sound burble[2];  // the first and the mild mix, short and soft (burbles)
 };
 
 // (the lead, 2026-12-20, by ear) GT4's first sound alone (its second was "the one that was annoying"), and with the second's crack on it, its tail faded
-// away: at 45 % and at 30 %
+// away: at 30 % (and at 45 % until 2026-12-25)
 void mixes(Files &f) {
     const Sound &a = f.sound[0], &b = f.sound[1];
-    const float share[3] = {0.0f, 0.45f, 0.3f}, step = static_cast<float>(b.rate) / static_cast<float>(a.rate);
-    for (int k = 0; k < 3; ++k) {
+    const float share[2] = {0.0f, 0.3f}, step = static_cast<float>(b.rate) / static_cast<float>(a.rate);
+    for (int k = 0; k < 2; ++k) {
         Sound &o = f.played[k];
         o = a;
         if (share[k] <= 0) continue;
@@ -89,7 +91,7 @@ void mixes(Files &f) {
 // off at about 1.4 kHz, gone in some 0.3 s
 void burbles(Files &f) {
     for (int k = 0; k < 2; ++k) {
-        const Sound &a = f.played[k == 0 ? 0 : 2];
+        const Sound &a = f.played[k];
         Sound &o = f.burble[k];
         o.rate = a.rate;
         const float rate = static_cast<float>(a.rate), keep = std::exp(-6.2831853f * 1400.0f / rate);
@@ -103,6 +105,34 @@ void burbles(Files &f) {
         for (const float v : o.pcm) peak = std::max(peak, std::fabs(v));
         for (float &v : o.pcm) v *= peak > 0 ? 0.95f / peak : 1.0f;
         if (std::getenv("NFS_BACKFIRE_LOG")) std::fprintf(stderr, "[backfire] burble %d: its peak was %.2f\n", k + 1, peak);
+    }
+}
+
+// (the lead, 2026-12-25: "more THUMP than THAMP ... deeper", by ear of three tries: "A for the 30% and B for the other one") GT4's own sound 15 %
+// lower with its bright top rolled off above 2.5 kHz (B), the 30 % mix 15 % lower (A); each back to its own peak. The burbles are made before
+// this, from the sounds as they were (the lead liked them)
+void deepen(Files &f) {
+    for (int k = 0; k < 2; ++k) {
+        Sound &o = f.played[k];
+        if (o.pcm.size() < 2 || !o.rate) continue;
+        float peak = 0;
+        for (const float v : o.pcm) peak = std::max(peak, std::fabs(v));
+        constexpr float kLower = 0.85f;  // (played this much as fast: lower and a little longer)
+        std::vector<float> out(static_cast<std::size_t>(static_cast<float>(o.pcm.size()) / kLower));
+        for (std::size_t i = 0; i < out.size(); ++i) {
+            const float at = static_cast<float>(i) * kLower;
+            const std::size_t j = std::min(o.pcm.size() - 2, static_cast<std::size_t>(at));
+            out[i] = o.pcm[j] + (o.pcm[j + 1] - o.pcm[j]) * (at - static_cast<float>(j));
+        }
+        if (k == 0) {  // (B) two poles at 2.5 kHz
+            const float keep = std::exp(-6.2831853f * 2500.0f / static_cast<float>(o.rate));
+            float a = 0, b = 0;
+            for (float &v : out) a = v + (a - v) * keep, b = a + (b - a) * keep, v = b;
+        }
+        float now = 0;
+        for (const float v : out) now = std::max(now, std::fabs(v));
+        if (now > 0) for (float &v : out) v *= peak / now;
+        o.pcm = std::move(out);
     }
 }
 
@@ -173,7 +203,7 @@ const Files &files() {
     static const Files f = [] {
         Files r;
         r.ok = load(r);
-        if (r.ok) mixes(r), burbles(r);
+        if (r.ok) mixes(r), burbles(r), deepen(r);
         std::fprintf(stderr, "[backfire] Gran Turismo 4's afterfire: %s\n", r.ok ? "read" : "exports/backfire/afterfire.bin missing or damaged (off)");
         return r;
     }();
@@ -311,9 +341,10 @@ void start(Car &c) {
         f.roll = random01(c.seed) * 6.2831853f;
         f.size = random01(c.seed) * 0.4f + 0.8f;
     }
-    // GT4 takes one of its two at random; the lead's three, never the same twice running, the pitch a little other each time
-    static const int only = static_cast<int>(env("NFS_BACKFIRE_SOUND", 0.0f));  // (1 .. 3: that one alone)
-    c.sound = only >= 1 && only <= 3 ? only - 1 : (c.sound + 1 + static_cast<int>(mixed(c.seed) & 1u)) % 3;
+    // GT4 takes one of its two at random; the lead's two at random too (three until 2026-12-25: never the same twice running), the pitch a
+    // little other each time
+    static const int only = static_cast<int>(env("NFS_BACKFIRE_SOUND", 0.0f));  // (1 .. 2: that one alone)
+    c.sound = only >= 1 && only <= 2 ? only - 1 : static_cast<int>(mixed(c.seed) & 1u);
     pop(c, files().played[c.sound], 0.95f + 0.10f * static_cast<float>(mixed(c.seed + 1u) & 0xFFFFu) / 65535.0f, 1.0f);
 }
 
@@ -331,7 +362,8 @@ float shift_point(std::uint32_t car, const Car &c, int gear) {
 
 void fire(std::uint32_t car, Car &c, const char *why) {
     const bool burning = std::any_of(std::begin(c.flame), std::end(c.flame), [](const Flame &f) { return f.on; });
-    const bool fires = !burning && !(c.chance < random01(c.seed));
+    (void)burning;
+    const bool fires = true;  // (2026-12-25: every gear change and every lift over kLiftRPM; before: one in the class's chance, none while a flame burned)
     if (fires) start(c);
     static const bool log = std::getenv("NFS_BACKFIRE_LOG") != nullptr;
     if (log) std::fprintf(stderr, "[backfire] frame %llu car %08X %s, gear %d, %.0f rpm, shifts up at %.0f: %s, sound %d\n", static_cast<unsigned long long>(ps2::frame_count()), car, why, c.gear - 1,
@@ -352,7 +384,7 @@ void step(std::uint32_t car, Car &c, float seconds) {
     }
     if (c.shifted > 0) {
         c.shifted -= seconds;
-        if (c.down ? revs > kDownRPM : pedal > kFlat) c.shifted = 0, fire(car, c, c.down ? "down" : "up");
+        c.shifted = 0, fire(car, c, c.down ? "down" : "up");  // (every gear change: 2026-12-25; before only flat out up / over kDownRPM down)
     }
     // off the throttle: the pedal let go within 0.7 s of being down (a trigger comes up slowly), by the revs it had then
     if (pedal > 0.5f) c.pressed = 0.7f, c.revs = revs;

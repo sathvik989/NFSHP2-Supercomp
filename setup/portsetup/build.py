@@ -1047,7 +1047,7 @@ def modern_steps(cfg):
     if cfg.mode != 'modern' or cfg.target not in MODERN_TARGETS:
         return []
     from .modern import cars, cardata, layout, police, tracks
-    return cars.build_steps(cfg) + [cardata.CarData(), police.PoliceSkins(), cars.police_edits(), cars.AutoSnow()] + tracks.steps(cfg) + [layout.ModernData()]
+    return cars.build_steps(cfg) + [cardata.CarData(), police.PoliceSkins(), cars.police_edits(), cars.AutoSnow(), cars.Afterfire()] + tracks.steps(cfg) + [layout.ModernData()]
 
 
 def modern_download_steps(cfg):

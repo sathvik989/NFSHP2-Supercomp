@@ -55,6 +55,7 @@ ERRORS = {
     'M726': ("A car table's value was not found on the disc", 'The disc is not the version needed. Please share the log.'),
     'M728': ("Apple's Command Line Tools are needed for the added cars",
              "Open Terminal and run: xcode-select --install - then start the setup again (the base game does not need them)."),
+    'M729': ("The backfire's flame could not be made", 'The last lines in the log show why. Please share the log file.'),
     'M727': ("A car did not come out as the release's", 'A disc is not the version needed (its file differs from the one '
              'our edits were made for). Please share the log.'),
 }
@@ -280,7 +281,7 @@ def wheels(minor=None, cfg=None):
 
 
 # The folders of each volume the scripts read (the rest of the 6 GB is never unpacked)
-GT4_FOLDERS = ('car', 'wheel', 'piece', 'sound', 'specdb', 'projects')
+GT4_FOLDERS = ('car', 'wheel', 'piece', 'sound', 'specdb', 'projects', 'race')  # (race: after_fire.mdl, the backfire's flame - Afterfire)
 SPECII_FOLDERS = ('car', 'carsound', 'specdb')
 
 # Our patches to the tools, in the source tree (the development repository's patches/; cars-gt3tool_additive.patch is
@@ -1141,6 +1142,22 @@ class HandCars(Step):
             script = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'hand_cars.py')
         tc.run([*core.PY, script], env(cfg), log, cancelled, 'hand_cars.py', cwd=scripts(cfg))
         write_stamp(exports(cfg, '.hand_done'), STAMP)
+
+
+class Afterfire(Step):
+    """(the lead 2026-12-25: the backfire did not work in the PS5 version) Gran Turismo 4's afterfire - its flame, glow and two
+    sounds - for the backfire (scripts/gt4_afterfire.py -> exports/backfire/afterfire.bin; without it the game has no backfire).
+    Made from the first car disc's race/after_fire.mdl and sound banks, never shipped."""
+    name = 'Make the backfire\'s flame and sounds'
+
+    def done(self, cfg):
+        return stamp_ok(exports(cfg, '.afterfire_done'), STAMP) and os.path.isfile(exports(cfg, os.path.join('backfire', 'afterfire.bin')))
+
+    def run(self, cfg, log, progress, cancelled):
+        tc.run([*core.PY, os.path.join(scripts(cfg), 'gt4_afterfire.py')], env(cfg), log, cancelled, 'gt4_afterfire.py', cwd=scripts(cfg))
+        if not os.path.isfile(exports(cfg, os.path.join('backfire', 'afterfire.bin'))):
+            raise errors.fail('M729', 'gt4_afterfire.py made no exports/backfire/afterfire.bin')
+        write_stamp(exports(cfg, '.afterfire_done'), STAMP)
 
 
 def edits_dir(cfg):
