@@ -23,6 +23,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <mutex>
+#include <thread>
 #include <string>
 
 namespace native::backfire {
@@ -66,6 +68,7 @@ struct Files {
     Sound sound[2];
     Sound played[2];  // the lead's two (2026-12-25: the 45 % mix ditched - "lets ditch the 45 percent one")
     Sound burble[2];  // the first and the mild mix, short and soft (burbles)
+    bool finished = false;  // the played and burble sounds came made in the file (the installer's), not mixed here
 };
 
 // (the lead, 2026-12-20, by ear) GT4's first sound alone (its second was "the one that was annoying"), and with the second's crack on it, its tail faded
@@ -196,6 +199,18 @@ bool load(Files &f) {
         s.rate = head[0];
         for (const std::int16_t v : raw) s.pcm.push_back(static_cast<float>(v) / 32768.0f);
     }
+    // (2026-12-25, the lead: "statically done, not compiled at runtime") the sounds as played, made by the installer (scripts/gt4_afterfire.py
+    // finished): "MIX1", the two played, the two burbles; a file without them is mixed here as before
+    char mix[4];
+    f.finished = ok && get(mix, 4) && std::memcmp(mix, "MIX1", 4) == 0;
+    for (int k = 0; f.finished && k < 4; ++k) {
+        Sound &s = k < 2 ? f.played[k] : f.burble[k - 2];
+        std::uint32_t head[2] = {};
+        f.finished = get(head, 8) && head[0] > 0 && head[1] > 1 && head[1] < 1u << 20;
+        if (!f.finished) break;
+        s.rate = head[0], s.pcm.assign(head[1], 0.0f);
+        f.finished = get(s.pcm.data(), s.pcm.size() * 4);  // (f32: the mix peaks over full scale, as the game holds it)
+    }
     std::fclose(file);
     return ok;
 }
@@ -203,8 +218,8 @@ const Files &files() {
     static const Files f = [] {
         Files r;
         r.ok = load(r);
-        if (r.ok) mixes(r), burbles(r), deepen(r);
-        std::fprintf(stderr, "[backfire] Gran Turismo 4's afterfire: %s\n", r.ok ? "read" : "exports/backfire/afterfire.bin missing or damaged (off)");
+        if (r.ok && !r.finished) mixes(r), burbles(r), deepen(r);
+        std::fprintf(stderr, "[backfire] Gran Turismo 4's afterfire: %s\n", !r.ok ? "exports/backfire/afterfire.bin missing or damaged (off)" : r.finished ? "read, its sounds made at install" : "read, its sounds mixed now (an older file)");
         return r;
     }();
     return f;
@@ -515,6 +530,9 @@ std::uint32_t order_texture() { return g_order; }
 
 void frame() {
     static const bool wanted = [] { const char *e = std::getenv("NFS_BACKFIRE"); return !e || *e != '0'; }();
+    // (2026-12-25) the file read on a thread of its own at the game's first frame, not at the race's first (it was read there, and mixed)
+    static std::once_flag read_ahead;
+    if (wanted) std::call_once(read_ahead, [] { std::thread([] { files(); }).detach(); });
     static std::vector<native::audio::Voice> voices;
     static std::uint32_t last = 0;
     static bool quiet = true;

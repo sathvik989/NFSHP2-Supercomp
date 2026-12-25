@@ -1151,13 +1151,14 @@ class Afterfire(Step):
     name = 'Make the backfire\'s flame and sounds'
 
     def done(self, cfg):
-        return stamp_ok(exports(cfg, '.afterfire_done'), STAMP) and os.path.isfile(exports(cfg, os.path.join('backfire', 'afterfire.bin')))
+        # (mix1, 2026-12-25: the sounds as played are made here and written in the file - an older file is made again)
+        return stamp_ok(exports(cfg, '.afterfire_done'), STAMP + ' mix1') and os.path.isfile(exports(cfg, os.path.join('backfire', 'afterfire.bin')))
 
     def run(self, cfg, log, progress, cancelled):
         tc.run([*core.PY, os.path.join(scripts(cfg), 'gt4_afterfire.py')], env(cfg), log, cancelled, 'gt4_afterfire.py', cwd=scripts(cfg))
         if not os.path.isfile(exports(cfg, os.path.join('backfire', 'afterfire.bin'))):
             raise errors.fail('M729', 'gt4_afterfire.py made no exports/backfire/afterfire.bin')
-        write_stamp(exports(cfg, '.afterfire_done'), STAMP)
+        write_stamp(exports(cfg, '.afterfire_done'), STAMP + ' mix1')
 
 
 def edits_dir(cfg):
