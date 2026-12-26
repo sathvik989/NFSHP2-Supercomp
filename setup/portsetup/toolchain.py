@@ -223,6 +223,7 @@ def cmake_args(cfg):
 def run(cmd, environ, log, cancelled, what, cwd=None, progress=None):
     """Runs cmd with environ (in cwd), its output line by line to log(); stops it when cancelled(). With progress,
     Ninja's '[n/m]' lines are passed on as progress(n / m). Returns the exit code."""
+    core.forget_moved_source(cmd, log)
     log('$ ' + ' '.join(cmd))
     try:
         p = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
