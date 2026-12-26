@@ -344,9 +344,9 @@ class App:
             self.make_shortcut()
         self.win.destroy()
 
-    def text(self, s, **kw):
+    def text(self, s, side='top', **kw):
         lab = self.ttk.Label(self.body, text=s, wraplength=self.wrap, justify='left', **kw)
-        lab.pack(anchor='w', pady=(0, 10))
+        lab.pack(anchor='w', pady=(0, 10), side=side)
         return lab
 
     # -- 1. welcome --
@@ -410,6 +410,9 @@ class App:
         ttk = self.ttk
         self.text('Put your disc images (.iso) into the ISO folder, then press Check.')
         cols = ('disc', 'found', 'adds')
+        self.disc_note = self.text('', side='bottom')  # (issue #1: the note and the buttons kept on the page, the table shortened)
+        row = ttk.Frame(self.body)
+        row.pack(fill='x', pady=4, side='bottom')
         frame = ttk.Frame(self.body)
         frame.pack(fill='both', expand=True, pady=6)
         self.table = ttk.Treeview(frame, columns=cols, show='headings', height=7, selectmode='browse')
@@ -421,15 +424,12 @@ class App:
         self.table.configure(yscrollcommand=sb.set)
         self.table.pack(side='left', fill='both', expand=True)
         sb.pack(side='right', fill='y')
-        row = ttk.Frame(self.body)
-        row.pack(fill='x', pady=4)
         ttk.Button(row, text='Check', command=self.scan).pack(side='left')
         ttk.Button(row, text='Open the ISO folder', command=lambda: open_folder(self.cfg.iso_folder())).pack(
             side='left', padx=8)
         ttk.Button(row, text='Choose the ISO folder...', command=self.choose_iso).pack(side='left', padx=(0, 8))
         ttk.Button(row, text='Open the Mods folder', command=lambda: open_folder(self.cfg.folder('Mods'))).pack(
             side='left')
-        self.disc_note = self.text('')
         self.fill_table()
 
     def fill_table(self):
@@ -538,32 +538,36 @@ class App:
         self.text('To build the game the setup needs these. It downloads them into its own Tools folder and does not '
                   'change your system. The tools can be removed after the build.')
         cols = ('name', 'version', 'size', 'license', 'for')
+        rows = self.deps.items(self.cfg.target)
+        # (2026-12-26, GitHub issue #1: Windows 11 at 4K with its display scaling - the window as tall as the screen and the Download button
+        # below its bottom edge, out of reach) the buttons, the status, the bar and the note packed at the bottom first: a short window
+        # shortens the table, never them
+        row = ttk.Frame(self.body)
+        row.pack(fill='x', side='bottom')
+        self.start_b = ttk.Button(row, text='Download', command=self.download)
+        self.start_b.pack(side='left')
+        self.stop_b = ttk.Button(row, text='Stop', command=self.stop, state='disabled')
+        self.stop_b.pack(side='left', padx=8)
+        self.step_l = self.text('Downloaded.' if self.deps.ready(self.cfg.root, self.demo, self.cfg.target) else 'Not downloaded yet.',
+                                side='bottom')
+        self.bar = ttk.Progressbar(self.body, maximum=1000)
+        self.bar.pack(fill='x', pady=(6, 4), side='bottom')
+        self.text('%d downloads, %.1f GB in all, into %s. %s' % (len(rows), self.deps.total_mb(self.cfg.target) / 1024,
+                                                                 self.deps.tools_dir(self.cfg.root), self.deps.LATER),
+                  side='bottom', foreground='#555')
         frame = ttk.Frame(self.body)
         frame.pack(fill='both', expand=True, pady=4)
-        rows = self.deps.items(self.cfg.target)
         table = ttk.Treeview(frame, columns=cols, show='headings', height=min(len(rows), 10), selectmode='none')
         for c, title, w, s in zip(cols, ('Name', 'Version', 'Size', 'License', 'What it is for'),
                                   (190, 90, 90, 210, 280), (False, False, False, False, True)):
             table.heading(c, text=title, anchor='w')
             table.column(c, width=w, minwidth=50, anchor='w', stretch=s)
-        for row in rows:
-            table.insert('', 'end', values=row)
+        for row_ in rows:
+            table.insert('', 'end', values=row_)
         sb = ttk.Scrollbar(frame, orient='vertical', command=table.yview)
         table.configure(yscrollcommand=sb.set)
         table.pack(side='left', fill='both', expand=True)
         sb.pack(side='right', fill='y')
-        self.text('%d downloads, %.1f GB in all, into %s. %s' % (len(rows), self.deps.total_mb(self.cfg.target) / 1024,
-                                                                 self.deps.tools_dir(self.cfg.root), self.deps.LATER),
-                  foreground='#555')
-        self.bar = ttk.Progressbar(self.body, maximum=1000)
-        self.bar.pack(fill='x', pady=(6, 4))
-        self.step_l = self.text('Downloaded.' if self.deps.ready(self.cfg.root, self.demo, self.cfg.target) else 'Not downloaded yet.')
-        row = ttk.Frame(self.body)
-        row.pack(fill='x')
-        self.start_b = ttk.Button(row, text='Download', command=self.download)
-        self.start_b.pack(side='left')
-        self.stop_b = ttk.Button(row, text='Stop', command=self.stop, state='disabled')
-        self.stop_b.pack(side='left', padx=8)
         ttk.Button(row, text='Open the log folder', command=self.open_logs).pack(side='right')
         if self.deps.ready(self.cfg.root, self.demo, self.cfg.target):
             self.bar['value'] = 1000
@@ -605,6 +609,9 @@ class App:
         self.text('%s, %s mode, %d compile jobs%s. The build takes a while; it can be stopped and started '
                   'again later (finished steps are skipped).' % (what[0].upper() + what[1:], self.cfg.mode, self.cfg.jobs,
                                                                 ', and the PS5 package' if self.cfg.ps5 else ''))
+        # (2026-12-26, GitHub issue #1, as the Downloads page) the buttons packed at the bottom first: a short window shortens the log, never them
+        row = ttk.Frame(self.body)
+        row.pack(fill='x', pady=4, side='bottom')
         self.bar = ttk.Progressbar(self.body, maximum=1000)
         self.bar.pack(fill='x', pady=6)
         self.step_l = self.text('Not started.')
@@ -615,8 +622,6 @@ class App:
         self.log_t.configure(yscrollcommand=sb.set)
         self.log_t.pack(side='left', fill='both', expand=True)
         sb.pack(side='right', fill='y')
-        row = ttk.Frame(self.body)
-        row.pack(fill='x', pady=4)
         self.start_b = ttk.Button(row, text='Start', command=self.start)
         self.start_b.pack(side='left')
         self.stop_b = ttk.Button(row, text='Stop', command=self.stop, state='disabled')
