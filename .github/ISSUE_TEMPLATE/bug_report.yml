@@ -44,7 +44,7 @@ body:
     id: steps
     attributes:
       label: How to make it happen again
-      placeholder: "1. Start a Single Race on Palm City\\n2. Pick the Ford GT90\\n3. The game closes when the race loads"
+      placeholder: "1. Start a Single Race on Palm City\n2. Pick the Ford GT90\n3. The game closes when the race loads"
   - type: textarea
     id: media
     attributes:
