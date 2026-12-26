@@ -15,7 +15,7 @@ from . import procs  # noqa: F401  (on Windows: every program the setup starts w
 from dataclasses import asdict, dataclass, field
 
 VERSION = 'ALPHA-v0.1'
-PROJECT_NAME = 'Project name (to be decided)'   # never the game's name
+PROJECT_NAME = 'NFSHP2 Supercomp'   # (the lead, 2026-12-26; the GitHub repository's name) never the game's full name
 DEFAULT_FOLDER = 'PortSetup'
 FOLDERS = ('ISO', 'Mods', 'Output')
 
