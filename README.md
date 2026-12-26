@@ -9,7 +9,7 @@ and ray-traced reflections and lighting.
 ## What you get
 
 **Graphics**
-- Native PC renderer: Windows, macOS (Apple Silicon) and Linux
+- Native PC renderer: Windows, macOS and Linux
 - Any resolution, from 720p up to 4K and beyond
 - Any aspect ratio: 4:3, 16:9, 21:9 and 32:9 ultrawide
 - Windowed, fullscreen or borderless window
@@ -34,7 +34,7 @@ and ray-traced reflections and lighting.
 
 **Tracks**
 - New tracks: Palm City Street, Parkland Curve, Canyon Circuit and Wine Country, each with its own other time of day
-- Snow versions of the Coastal Parklands and Alpine tracks, and of National Forest
+- Snow versions of the Parklands and Alpine tracks, and of National Forest
 - Night versions of Palm City and Alpine Trail (needs ray tracing)
 - Track Editor, in Extras
 - Test maps with baked lighting, in Extras (needs ray tracing)
@@ -55,7 +55,7 @@ and ray-traced reflections and lighting.
 - Four save slots, with autosave
 
 **Sound**
-- Discrete surround sound, from 3.1 up to 9.1.4, and a headphone mode
+- Discrete surround sound, from 3.1 up to 9.1.4
 - Your own MP3s in races (D-pad down for the next song)
 
 **Install**
@@ -72,7 +72,7 @@ dump yourself.
 | Need for Speed: Hot Pursuit 2 (PS2, USA) | the game itself - **required** |
 | Gran Turismo 4 (USA, v2.00) | the added cars |
 | Gran Turismo 4 Spec II | more added cars and their engine sounds |
-| Gran Turismo 3: A-Spec (USA, v1.10) | the Porsche 911 GT3 |
+| Gran Turismo 3: A-Spec (USA, v1.10) | more added cars, the Porsche 911 GT3 among them |
 | Ford Street Racing (Europe) | the Ford GT90 |
 
 Only the Hot Pursuit 2 disc is required; each other disc adds its cars.
@@ -91,10 +91,27 @@ The PS5 package is made by the same installer (tick *PS5 package*).
 Alpha. Known issues are listed in the Issues tab. Bug reports are welcome: press **F9** in the game to save a report, then attach
 it to an issue.
 
+## Credits
+
+Built on the work of these projects - thank you:
+
+- [ps2-native-recomp](https://github.com/exoteric33/ps2-native-recomp) by Samir Nuri (MIT) - the PS2 recompiler this port is built on
+- [Play!](https://github.com/jpd002/Play-) by Jean-Philip Desjardins (BSD) - the video decoder's tables
+- [GTPS2ModelTool](https://github.com/Nenkai/GTPS2ModelTool) and [PDTools](https://github.com/Nenkai/PDTools) by Nenkai - reading the Gran Turismo car models
+- [GT4-revisited](https://github.com/matt-pulsipher/GT4-revisited) and [GT3-revisited](https://github.com/matt-pulsipher/GT3-revisited) (MIT) - Gran Turismo's formats
+- [wgpu](https://github.com/gfx-rs/wgpu-native) and naga - the renderer's graphics layer and shaders
+- [SDL](https://github.com/libsdl-org/SDL) - windows, controllers and sound
+- [MoltenVK](https://github.com/KhronosGroup/MoltenVK) and [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers) - Vulkan, and Vulkan on macOS
+- [minimp3](https://github.com/lieff/minimp3) - your own MP3s in races
+- [SIMDe](https://github.com/simd-everywhere/simde), [zlib](https://github.com/madler/zlib), [libchdr](https://github.com/rtissera/libchdr), [xdelta](https://github.com/jmacd/xdelta), [jemalloc](https://github.com/jemalloc/jemalloc), [libexpat](https://github.com/libexpat/libexpat), [libxkbcommon](https://github.com/xkbcommon/libxkbcommon)
+- The build tools the installer downloads: [LLVM](https://github.com/llvm/llvm-project), [llvm-mingw](https://github.com/mstorsjo/llvm-mingw), [Zig](https://ziglang.org), [Rust](https://www.rust-lang.org), [CMake](https://github.com/Kitware/CMake), [Ninja](https://github.com/ninja-build/ninja), [python-build-standalone](https://github.com/astral-sh/python-build-standalone), .NET
+- The PS5 package: [ps5-pkgkit](https://github.com/BlackBearRevived/ps5-pkgkit), and mihawk-99's [PS5 Payload SDK](https://github.com/mihawk-99/PS5_PayloadSDK), [PS5 Mesa](https://github.com/mihawk-99/PS5_Mesa) and [PS5 Vulkan](https://github.com/mihawk-99/PS5_Vulkan)
+- Button prompts: [Kenney](https://kenney.nl) Input Prompts (CC0)
+- Fonts: URW base35 (Nimbus Sans) and Noto CJK
+
 ## Legal
 
-This is a fan project, not affiliated with or endorsed by Electronic Arts, Sony Interactive Entertainment, Polyphony Digital or
-Codemasters. It contains no game code or data from any of these games; you must own the original discs. Need for Speed and Hot
+This is a fan project, not affiliated with or endorsed by Electronic Arts, Sony Interactive Entertainment, Polyphony Digital,
+Empire Interactive or Ford. It contains no game code or data from any of these games; you must own the original discs. Need for Speed and Hot
 Pursuit are trademarks of Electronic Arts; Gran Turismo is a trademark of Sony Interactive Entertainment.
 
-Button prompts: [Kenney](https://kenney.nl) Input Prompts (CC0).
