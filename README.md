@@ -71,7 +71,7 @@ dump yourself.
 |---|---|
 | Need for Speed: Hot Pursuit 2 (PS2, USA) | the game itself - **required** |
 | Gran Turismo 4 (USA, v2.00) | the added cars |
-| Gran Turismo 4 Spec II | more added cars and their engine sounds |
+| Gran Turismo 4 Spec II **v1.10** (the image, or the GT4 Online Beta SCUS-97436 with the Spec II v1.10 `.xdelta` in the Mods folder) | more added cars and their engine sounds |
 | Gran Turismo 3: A-Spec (USA, v1.10) | more added cars, the Porsche 911 GT3 among them |
 | Ford Street Racing (Europe) | the Ford GT90 |
 
