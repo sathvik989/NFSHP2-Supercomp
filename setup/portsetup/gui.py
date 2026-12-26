@@ -9,8 +9,9 @@ import os
 import queue
 import subprocess
 import sys
+import threading
 
-from . import core
+from . import core, update
 
 SCREENS = ('welcome', 'discs', 'options', 'downloads', 'build', 'done')
 TITLES = {'welcome': 'Welcome', 'discs': 'Your discs', 'options': 'Options', 'downloads': 'Downloads', 'build': 'Build',
@@ -269,8 +270,30 @@ class App:
         self.show(first_screen(state, root))
         self.win.deiconify()
         self.win.after(100, self.poll)
+        if not demo:  # (update.py) a newer installer offered as the window opens: asked in the background, never in the way
+            self.update_found = []
+            threading.Thread(target=lambda: self.update_found.append(update.newest()), daemon=True).start()
+            self.win.after(300, self.offer_update)
         if auto_close_ms:
             self.win.after(auto_close_ms, self.close)
+
+    def offer_update(self, waited=0):
+        """(update.py) a newer release: one click downloads this system's installer (the browser), and this setup closes."""
+        if not self.update_found:
+            if waited < 6000:
+                self.win.after(300, lambda: self.offer_update(waited + 300))
+            return
+        new = self.update_found[0]
+        if not new or self.building:
+            return
+        if self.messagebox.askyesno('A newer installer is out',
+                                    '%s is out (this is %s).\n\nDownload the new installer now? It downloads in your browser; then start '
+                                    'it and choose the same folder: the finished steps are skipped.' % (new['name'], core.VERSION)):
+            import webbrowser
+            webbrowser.open(new['download'])
+            self.messagebox.showinfo('Downloading', 'The new installer is downloading in your browser.\n\nThis setup closes now; '
+                                     'start the new one when the download is done.')
+            self.win.destroy()
 
     # -- moving between screens --
 

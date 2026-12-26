@@ -14,7 +14,7 @@ import traceback
 from . import procs  # noqa: F401  (on Windows: every program the setup starts without a window of its own)
 from dataclasses import asdict, dataclass, field
 
-VERSION = 'ALPHA-v0.1.1'
+VERSION = 'ALPHA-v0.1.2'
 PROJECT_NAME = 'NFSHP2 Supercomp'   # (the lead, 2026-12-26; the GitHub repository's name) never the game's full name
 DEFAULT_FOLDER = 'PortSetup'
 FOLDERS = ('ISO', 'Mods', 'Output')

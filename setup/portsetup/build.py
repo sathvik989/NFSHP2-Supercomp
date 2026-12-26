@@ -10,6 +10,7 @@ build_steps(cfg) the Build page; steps(cfg) is both. Standard library only.
 import glob
 import hashlib
 import os
+import time
 import re
 import shutil
 import signal
@@ -143,9 +144,36 @@ def jobs(cfg):
     return max(1, min(cfg.jobs or threads, threads, by_memory))
 
 
+def forget_moved_source(cmd, log):
+    """(2026-12-26, GitHub issue 2: the new Windows installer unpacked in another place - "it said about different path used")
+    A CMake build folder remembers the source folder it was made from and refuses another ("does not match the source used to
+    generate cache"). On Windows the setup builds from its own folder, so a newer installer unpacked elsewhere met that. Before a
+    configure (-S src -B build) whose build folder was made from another source, its CMakeCache.txt and CMakeFiles are moved
+    aside (never deleted) and the folder is configured anew from here."""
+    if '-S' not in cmd or '-B' not in cmd:
+        return
+    try:
+        src, bdir = cmd[cmd.index('-S') + 1], cmd[cmd.index('-B') + 1]
+        with open(os.path.join(bdir, 'CMakeCache.txt'), encoding='utf-8', errors='replace') as f:
+            home = next((l.split('=', 1)[1].strip() for l in f if l.startswith('CMAKE_HOME_DIRECTORY:')), '')
+    except (OSError, ValueError, IndexError):
+        return
+    same = lambda a, b: os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
+    if not home or same(home, src):
+        return
+    tag = '.moved-%d' % int(time.time())
+    for name in ('CMakeCache.txt', 'CMakeFiles'):
+        p = os.path.join(bdir, name)
+        if os.path.exists(p):
+            os.replace(p, p + tag)
+    log('The build folder %s was made from another place (the setup was moved): set up again from here'
+        % os.path.basename(os.path.normpath(bdir)))
+
+
 def run(cmd, log, progress, cancelled, cwd=None, lock=True, parse=ninja_progress, what=None, env=None):
     """Runs a command (with env, default this process's environment), its output line by line to log(); progress
     from parse(line); stops it when cancelled()."""
+    forget_moved_source(cmd, log)
     full = locked(cmd, env) if lock else list(cmd)
     log('$ ' + ' '.join(_quote(c) for c in cmd))
     tail = deque(maxlen=20)

@@ -51,6 +51,10 @@ def cli(root, source=None, iso_dir=None, ps5=False, ps5_only=False):
     from portsetup import gui
     print('%s - Setup %s (text mode)' % (core.PROJECT_NAME, core.VERSION))
     print('This turns your own PS2 disc images into the PC game; nothing of the game is downloaded.')
+    from portsetup import update
+    new = update.newest()
+    if new:
+        print('A newer installer is out: %s (this is %s). Download: %s' % (new['name'], core.VERSION, new['download']))
     print('Folder: ' + root)
     made = core.make_folders(root)
     if made:
