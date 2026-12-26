@@ -11,6 +11,10 @@
 #endif
 #ifndef PS2_PLATFORM_PS5
 #include "installed.hpp"
+#ifdef PS2_WINDOW
+#include "launcher.hpp"
+#include "safe_report.hpp"
+#endif
 #endif
 
 #include <algorithm>
@@ -118,6 +122,8 @@ void connect_output() {
 class LogTee {
 public:
     ~LogTee() { stop(); }
+
+    const std::string &path() const { return path_; }  // (the run's log file: host/safe_report.cpp packs it)
 
     bool start(const std::filesystem::path &folder) {
         if (active_) return true;
@@ -607,7 +613,19 @@ int main(int argc, char **argv) {
     static std::vector<char *> installed_argv;
     {
         std::filesystem::path game_folder;
-        if (installed::command(std::vector<std::string>(argv, argv + argc), installed_words, &game_folder)) {
+        [[maybe_unused]] const int given_argc = argc;
+        [[maybe_unused]] char **const given_argv = argv;
+        const bool installed_game = installed::command(std::vector<std::string>(argv, argv + argc), installed_words, &game_folder);
+#ifdef PS2_WINDOW
+        // the start window (host/launcher.cpp, BUG_REPORTER_LAUNCHER_PLAN.md): the installed game's first screen; Play starts this program
+        // again with the chosen switches (it does not return), Quit ends it here
+        if (launcher::wanted(installed_game)) {
+            const char *test_saves = std::getenv("PS2_LAUNCHER_SAVES");  // (tests: a Saves folder for a build folder's run)
+            const std::filesystem::path saves = installed_game ? game_folder / "Saves" : std::filesystem::path(test_saves && *test_saves ? test_saves : "Saves");
+            if (launcher::run(given_argc, given_argv, saves) == 0) return 0;
+        }
+#endif
+        if (installed_game) {
             std::error_code error;
             std::filesystem::current_path(game_folder, error);
             for (std::string &w : installed_words) installed_argv.push_back(w.data());
@@ -699,8 +717,19 @@ int main(int argc, char **argv) {
     if (window && ps2::os::env("PS2_NO_LOG_COPY").empty() && g_log.start(ps2::os::path(ps2::quick_folder("logs")))) {
         ps2::g_options.recent_log = [](std::size_t lines) { return g_log.tail(lines); };
         ps2::g_options.first_log = [](std::size_t lines) { return g_log.head(lines); };
-        ps2::g_options.on_exit = [] { g_log.stop(); };
-        std::atexit([] { g_log.stop(); });  // the window run that returns from main
+        // (Diagnostics, host/safe_report.hpp) the run's marker now; at its end the problem report, then the log closed. A run that ends
+        // otherwise (a crash, killed) leaves the marker: the start window packs its report at the next start
+        static const std::filesystem::path saves = std::filesystem::path(ps2::os::path(ps2::quick_folder("logs"))).parent_path();
+        if (safe_report::on()) safe_report::started(saves, ps2::os::path(g_log.path()));
+        static auto end_run = [] {
+            static bool done = false;
+            if (done) return;
+            done = true;
+            if (safe_report::on()) safe_report::finish(saves, ps2::os::path(g_log.path()));
+            g_log.stop();
+        };
+        ps2::g_options.on_exit = [] { end_run(); };
+        std::atexit([] { end_run(); });  // the window run that returns from main
     }
 #endif
 

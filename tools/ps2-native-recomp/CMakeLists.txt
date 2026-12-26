@@ -572,6 +572,12 @@ if(PS2_GENERATED)
         if(APPLE)
             target_sources(ps2run PRIVATE host/flight_mac.cpp)
         endif()
+        # (2026-12-26) the installed game's start window and the safe problem report (host/launcher.cpp, host/safe_report.cpp): Dear
+        # ImGui (third_party/imgui, MIT) on SDL2's own renderer (after the lines above: release-dev's 0003-sdl2-static.patch fits them)
+        target_sources(ps2run PRIVATE host/launcher.cpp host/safe_report.cpp third_party/imgui/imgui.cpp third_party/imgui/imgui_draw.cpp
+                       third_party/imgui/imgui_tables.cpp third_party/imgui/imgui_widgets.cpp third_party/imgui/backends/imgui_impl_sdl2.cpp
+                       third_party/imgui/backends/imgui_impl_sdlrenderer2.cpp)
+        target_include_directories(ps2run PRIVATE third_party/imgui)
         if(WIN32)
             enable_language(RC)
             target_sources(ps2run PRIVATE host/flight_win.cpp host/launch_win.cpp host/windows.rc)

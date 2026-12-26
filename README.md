@@ -91,6 +91,11 @@ Alpha. Known issues are listed in the Issues tab.
 
 ## Reporting a problem
 
+**Problem report:** when the game starts, tick **Diagnostics** in its start window, then play until the problem happens again. When
+the game closes (or crashes), it saves a problem report: a zip in the game's `Saves/reports` folder (**Open the reports folder** in the
+start window). Attach the newest one to your issue. It holds your system details, the game's settings and log and your controller
+presses - folder paths, your account and computer names are removed.
+
 Open a new issue in the **Issues** tab (choose *Bug report*) and include:
 
 1. **Your PC**: CPU, graphics card, RAM, operating system and version (e.g. Windows 11 24H2, macOS 15, SteamOS / Ubuntu 24.04),

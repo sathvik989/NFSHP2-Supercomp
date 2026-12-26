@@ -46,6 +46,11 @@ body:
       label: How to make it happen again
       placeholder: "1. Start a Single Race on Palm City\n2. Pick the Ford GT90\n3. The game closes when the race loads"
   - type: textarea
+    id: report
+    attributes:
+      label: Problem report
+      description: "Tick Diagnostics in the game's start window, make the problem happen, close the game, then drag the newest zip from the game's Saves/reports folder in here."
+  - type: textarea
     id: media
     attributes:
       label: Screenshot or video

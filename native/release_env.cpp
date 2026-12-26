@@ -36,6 +36,9 @@ constexpr const char *kAllowed[] = {
     "NFS_SETTINGS_FILE", "NFS_PRESET", "NFS_ASPECT", "NFS_RT_REFLECT", "NFS_RT_SHADOWS", "NFS_RT_EA_SHADOWS", "NFS_RT_LAMPS", "NFS_DITHER",
     "NFS_TICK_HZ", "PS2_PRESENTER", "PS2_HDR", "PS2_DISPLAY_MODE", "PS2_PAD_MANAGE", "NFS_UNLOCK_EVERYTHING", "PS2_PIN_GAME", "PS2_PIN_RENDER",
     "NFS_UNLOCK_LOG", "NFS_REWARD_LOG", "NFS_DATA_DIR",  // (2026-12-24: the unlocks' logs - looking at the release's own game)
+    // (2026-12-26, the start window: host/launcher.cpp, host/safe_report.hpp) the program it starts again (PS2_LAUNCHED: no window then),
+    // Diagnostics (the problem report at close / crash) and the stutter summary it may switch on; PS2_NO_LAUNCHER: start without it
+    "PS2_LAUNCHED", "PS2_NO_LAUNCHER", "NFS_DIAGNOSTICS", "PS2_STUTTER_LOG",
 #ifdef PS2_PLATFORM_PS5
     // the console's own defaults (host/launch.cpp kDefaults, set before this runs): how it runs, not development switches
     // (2026-12-24, the first release-flavour PS5 build). Its diagnostics (NFS_TEX_SUM, PS2_DISC_LOG, PS2_MEMORY_LOG,
