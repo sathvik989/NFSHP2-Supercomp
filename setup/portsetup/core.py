@@ -11,6 +11,10 @@ import threading
 import time
 import traceback
 
+# (2026-12-27, the lead's Intel Mac: every download "SSL: CERTIFICATE_VERIFY_FAILED") the Mac app's own Python looks for its trusted
+# certificates where the build Mac's python.org Python keeps them - on any other Mac they are not there. macOS's own list instead.
+if sys.platform == 'darwin' and not os.environ.get('SSL_CERT_FILE') and os.path.isfile('/etc/ssl/cert.pem'):
+    os.environ['SSL_CERT_FILE'] = '/etc/ssl/cert.pem'
 from . import procs  # noqa: F401  (on Windows: every program the setup starts without a window of its own)
 from dataclasses import asdict, dataclass, field
 
