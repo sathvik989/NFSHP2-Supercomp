@@ -14,7 +14,7 @@ import traceback
 from . import procs  # noqa: F401  (on Windows: every program the setup starts without a window of its own)
 from dataclasses import asdict, dataclass, field
 
-VERSION = 'ALPHA-v0.1'
+VERSION = 'ALPHA-v0.1.1'
 PROJECT_NAME = 'NFSHP2 Supercomp'   # (the lead, 2026-12-26; the GitHub repository's name) never the game's full name
 DEFAULT_FOLDER = 'PortSetup'
 FOLDERS = ('ISO', 'Mods', 'Output')
@@ -283,6 +283,31 @@ def choose(cfg, key):
         cfg.target, cfg.ps5_only = key, False
 
 
+def clamp_future_times(cfg, say):
+    """(2026-12-26, GitHub issue 2 and a YouTube comment: "Building the translator failed", ninja's "manifest 'build.ninja' still
+    dirty after 100 tries, perhaps system time is not set") A zip keeps its files' times as the maker's local time with no time
+    zone: the installers are made in India (UTC+5:30), so west of it, for hours after a release, the source's files are dated in
+    the future. CMake's build files are then always older than their inputs and ninja remakes them for ever. Every file of the
+    source tree, the tools and the build folders dated after now is set to now (only those: a build stays as up to date as it was)."""
+    now = time.time()
+    count = 0
+    for top in (cfg.source, os.path.join(cfg.root, 'Tools'), os.path.join(cfg.output, 'build')):
+        if not top or not os.path.isdir(top):
+            continue
+        for folder, dirs, files in os.walk(top):
+            for name in files + dirs:
+                path = os.path.join(folder, name)
+                try:
+                    st = os.lstat(path)
+                    if st.st_mtime > now + 2 and not os.path.islink(path):
+                        os.utime(path, (now, now))
+                        count += 1
+                except OSError:
+                    pass
+    if count:
+        say('Files dated in the future (another time zone) set to now: %d' % count)
+
+
 def default_source():
     """Our source tree: the folder above setup/; packaged, the 'source' folder beside the setup's program (until the setup
     downloads the release's source archive itself: PLAN.md "Wiring still to do")."""
@@ -412,6 +437,7 @@ def run_steps(cfg, steps, log, progress, on_finish):
         ok, message = False, ''
         try:
             settle_source(cfg, say)
+            clamp_future_times(cfg, say)
             for line in log_header(cfg, steps):
                 say(line)
             for i, step in enumerate(steps):

@@ -25,7 +25,11 @@ a = Analysis([os.path.join(HERE, 'port_setup.py')], pathex=[HERE], datas=datas,
 pyz = PYZ(a.pure)
 # (2026-12-24) Python's string hashing fixed: a packaged Python ignores PYTHONHASHSEED, and the car scripts it runs in-process
 # made the Corvette ZR-1's body in a per-run order without one seed (the clean-room run, 2026-12-23)
-exe = EXE(pyz, a.scripts, [('hash_seed=0', None, 'OPTION')], exclude_binaries=True, name='Setup', console=False)
+# (2026-12-26) on a Mac for both kinds of chip (universal2: python.org's Python is both): an arm64-only app is refused on an Intel
+# Mac ("bad CPU type", the lead's Intel Mac test)
+import sys as _sys
+exe = EXE(pyz, a.scripts, [('hash_seed=0', None, 'OPTION')], exclude_binaries=True, name='Setup', console=False,
+          target_arch='universal2' if _sys.platform == 'darwin' else None)
 coll = COLLECT(exe, a.binaries, a.datas, name='Setup')
 # (2026-12-23) on a Mac: the folder as an app (Setup.app); make_mac_dmg.sh puts it in a disk image
 import sys
