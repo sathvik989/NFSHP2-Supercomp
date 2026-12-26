@@ -10,9 +10,13 @@
 #include <cstring>
 #include <ctime>
 #include <fstream>
+#include <atomic>
 #include <regex>
 #include <sstream>
+#include <thread>
 #include <vector>
+
+#include "ps2/system.hpp"
 
 #include <zlib.h>
 
@@ -24,7 +28,9 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <psapi.h>
 #elif defined(__APPLE__)
+#include <mach/mach.h>
 #include <sys/sysctl.h>
 #include <sys/utsname.h>
 #include <unistd.h>
@@ -34,6 +40,8 @@
 #endif
 
 namespace fs = std::filesystem;
+
+extern "C" bool ps2vk_memory_use(std::uint64_t *used, std::uint64_t *budget);  // (runtime/src/vk/webgpu_vk.cpp)
 
 namespace safe_report {
 namespace {
@@ -276,13 +284,14 @@ std::string system_text(const std::string &log) {
     s += "\nGraphics and screens (from the game's log):\n";
     std::istringstream in(log);
     int n_lines = 0;
-    for (std::string line; std::getline(in, line) && n_lines < 40;) {
+    for (std::string line; std::getline(in, line) && n_lines < 60;) {
         const bool vk = line.rfind("[vk]", 0) == 0 && (line.find("Vulkan ") != std::string::npos || line.find("device") != std::string::npos ||
                                                        line.find("driver") != std::string::npos || line.find("memory") != std::string::npos);
         const bool screen = line.rfind("[window]", 0) == 0 && (line.find("screen") != std::string::npos || line.find("display") != std::string::npos ||
                                                                line.find("refresh") != std::string::npos || line.find("video driver") != std::string::npos);
         const bool audio = line.rfind("[audio] sound device", 0) == 0;
-        if (vk || screen || audio) s += "    " + line + "\n", ++n_lines;
+        const bool card = line.rfind("[vk-info]", 0) == 0 && line.find("extensions (") == std::string::npos;  // (the long list: log.txt)
+        if (vk || screen || audio || card) s += "    " + line + "\n", ++n_lines;
     }
     if (!n_lines) s += "    (none in the log)\n";
     return s;
@@ -393,10 +402,12 @@ void apply(const fs::path &saves, const Choices &c) {
     // (the diagnostics' files of a run before are in its report already; cleared here, before the program that opens them starts)
     std::error_code e;
     fs::create_directories(cur, e);
-    for (fs::directory_iterator it(cur, e), end; !e && it != end; it.increment(e)) {
-        std::error_code re;
-        if (it->is_regular_file(re)) fs::remove(it->path(), re);
-    }
+    for (const fs::path &folder : {cur, cur / "pictures"})
+        for (fs::directory_iterator it(folder, e), end; !e && it != end; it.increment(e)) {
+            std::error_code re;
+            if (it->is_regular_file(re)) fs::remove(it->path(), re);
+        }
+    e.clear();
     set_env("NFS_DIAGNOSTICS", d ? "1" : "");
     set_env("PS2_FLIGHT", d && c.flight ? "30" : "");
     set_env("PS2_FRAME_LOG", d && c.frames ? (cur / "frames.txt").string() : "");
@@ -410,12 +421,88 @@ void apply(const fs::path &saves, const Choices &c) {
 
 bool on() { return env("NFS_DIAGNOSTICS") == "1"; }
 
+// ---- while the run goes (Diagnostics on; the lead 2026-12-26: issue 2's 8 GB machine, the patchy reflections no card here shows) ----
+
+namespace {
+
+constexpr int kMemoryEvery = 10;   // s: a memory line
+constexpr int kPictureEvery = 30;  // s: a picture
+constexpr int kPicturesKept = 6;   // the newest kept (the last three minutes)
+
+// this process's memory in use and the computer's memory still free, in bytes
+void process_memory(std::uint64_t &used, std::uint64_t &free_ram) {
+    used = free_ram = 0;
+#if defined(_WIN32)
+    PROCESS_MEMORY_COUNTERS_EX pm{};
+    pm.cb = sizeof pm;
+    if (K32GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS *>(&pm), sizeof pm)) used = pm.PrivateUsage;
+    MEMORYSTATUSEX m{};
+    m.dwLength = sizeof m;
+    if (GlobalMemoryStatusEx(&m)) free_ram = m.ullAvailPhys;
+#elif defined(__APPLE__)
+    task_vm_info_data_t vm{};
+    mach_msg_type_number_t n = TASK_VM_INFO_COUNT;
+    if (task_info(mach_task_self(), TASK_VM_INFO, reinterpret_cast<task_info_t>(&vm), &n) == KERN_SUCCESS) used = vm.phys_footprint;
+    vm_statistics64_data_t st{};
+    n = HOST_VM_INFO64_COUNT;
+    if (host_statistics64(mach_host_self(), HOST_VM_INFO64, reinterpret_cast<host_info64_t>(&st), &n) == KERN_SUCCESS)
+        free_ram = (static_cast<std::uint64_t>(st.free_count) + st.inactive_count) * static_cast<std::uint64_t>(vm_page_size);
+#else
+    const long page = sysconf(_SC_PAGESIZE);
+    unsigned long long size = 0, resident = 0;
+    if (std::FILE *f = std::fopen("/proc/self/statm", "r")) {
+        if (std::fscanf(f, "%llu %llu", &size, &resident) == 2) used = resident * static_cast<std::uint64_t>(page);
+        std::fclose(f);
+    }
+    std::istringstream in(read_text("/proc/meminfo", 1 << 16));
+    for (std::string line; std::getline(in, line);)
+        if (line.rfind("MemAvailable:", 0) == 0) free_ram = std::strtoull(line.c_str() + 13, nullptr, 10) * 1024ull;
+#endif
+}
+
+std::atomic<bool> g_watching{false};
+
+void watch(fs::path cur) {
+    const fs::path pictures = cur / "pictures";
+    std::error_code e;
+    fs::create_directories(pictures, e);
+    std::ofstream mem(cur / "memory.txt");
+    mem << "seconds  game MB  free RAM MB  graphics MB / budget MB\n" << std::flush;
+    const auto start = std::chrono::steady_clock::now();
+    for (int s = 1; g_watching.load(); ++s) {
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+        if (!g_watching.load()) break;
+        if (s % kMemoryEvery == 0 && mem) {
+            char line[128];
+            std::uint64_t used, free_ram, gpu_used, gpu_budget;
+            process_memory(used, free_ram);
+            const bool gpu = ps2vk_memory_use(&gpu_used, &gpu_budget);
+            const long secs = static_cast<long>(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - start).count());
+            if (gpu) std::snprintf(line, sizeof line, "%7ld  %7.0f  %11.0f  %6.0f / %.0f\n", secs, used / 1048576.0, free_ram / 1048576.0, gpu_used / 1048576.0, gpu_budget / 1048576.0);
+            else std::snprintf(line, sizeof line, "%7ld  %7.0f  %11.0f  (not told)\n", secs, used / 1048576.0, free_ram / 1048576.0);
+            mem << line << std::flush;
+        }
+        if (s % kPictureEvery == 0) {
+            char name[32];
+            std::snprintf(name, sizeof name, "picture_%05d.png", s);
+            ps2::screenshot_as((pictures / name).string(), true);  // (quiet: no note on the screen)
+            std::vector<fs::path> all;
+            for (fs::directory_iterator it(pictures, e), end; !e && it != end; it.increment(e)) all.push_back(it->path());
+            std::sort(all.begin(), all.end());
+            for (std::size_t i = 0; i + kPicturesKept < all.size(); ++i) fs::remove(all[i], e);
+        }
+    }
+}
+
+}  // namespace
+
 // ---- the run's marker ----
 
 void started(const fs::path &saves, const fs::path &log_file) {
     std::error_code e;
     fs::create_directories(current(saves), e);
     write_text(reports(saves) / ".running", log_file.string() + "\n" + std::to_string(std::time(nullptr)) + "\n");
+    if (on() && !g_watching.exchange(true)) std::thread(watch, current(saves)).detach();
 }
 
 bool crashed_before(const fs::path &saves, fs::path *log_file) {
@@ -465,11 +552,23 @@ std::string make(const fs::path &saves, const fs::path &log_file, const std::str
     // the diagnostics' own files, and the flight recorder's (the game folder's states/, newer than the run's start)
     for (fs::directory_iterator it(current(saves), e), end; !e && it != end; it.increment(e))
         if (it->is_regular_file()) add_text("diagnostics/" + it->path().filename().string(), read_text(it->path()), "a diagnostics log");
+    {  // the game's own pictures (the newest few: no text, nothing to clean)
+        std::vector<fs::path> pics;
+        for (fs::directory_iterator it(current(saves) / "pictures", e), end; !e && it != end; it.increment(e)) pics.push_back(it->path());
+        e.clear();
+        std::sort(pics.begin(), pics.end());
+        for (const fs::path &pic : pics) zip.add("pictures/" + pic.filename().string(), read_bytes(pic));
+        if (!pics.empty()) listing += "    pictures/                 the game's picture every 30 seconds (the last " + std::to_string(pics.size()) + ")\n";
+    }
     std::time_t since = 0;
     if (const std::string marker = read_text(reports(saves) / ".running", 4096); !marker.empty())
         since = static_cast<std::time_t>(std::strtoll(marker.substr(marker.find('\n') + 1).c_str(), nullptr, 10));
+    std::vector<fs::path> seen;  // (the game folder is often the working folder too: each folder once)
     for (const fs::path &folder : {saves.parent_path() / "states", fs::current_path(e) / "states"}) {
         std::error_code fe;
+        const fs::path real = fs::weakly_canonical(folder, fe);
+        if (std::find(seen.begin(), seen.end(), real) != seen.end()) continue;
+        seen.push_back(real);
         for (fs::directory_iterator it(folder, fe), end; !fe && it != end; it.increment(fe)) {
             const std::string n = it->path().filename().string();
             if (n.rfind("flight_", 0) != 0) continue;
@@ -495,6 +594,7 @@ std::string make(const fs::path &saves, const fs::path &log_file, const std::str
 }
 
 void finish(const fs::path &saves, const fs::path &log_file) {
+    g_watching = false;
     if (on()) make(saves, log_file, "close");
     forget_crash(saves);
 }

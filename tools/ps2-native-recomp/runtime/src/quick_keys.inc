@@ -799,9 +799,53 @@ gs::DisplayRegs g_last_regs{};  // the last picture the drawing thread presented
 bool g_have_regs = false;
 
 // Called by the thread that draws, for every picture it presents. It is the one thread that may read the GPU back.
+// (screenshot_as(quiet): the problem report's picture every 30 s) asked by any thread, taken here at the next picture, written by the
+// worker - the emulation never waits for it (on a slow graphics card a waiting game sends no new picture: the Mac, 2026-12-26)
+std::vector<std::uint8_t> make_png(const std::uint32_t *rgba, std::uint32_t w, std::uint32_t h);  // (below)
+std::mutex g_quiet_lock;
+std::string g_quiet_path;
+std::atomic<bool> g_quiet_wanted{false};
+
+void quiet_picture(const gs::DisplayRegs &regs) {
+    std::string path;
+    {
+        std::lock_guard<std::mutex> hold(g_quiet_lock);
+        path.swap(g_quiet_path);
+    }
+    std::vector<std::uint32_t> pixels;
+    std::uint32_t w = 0, h = 0;
+    if (path.empty() || !gs::display(regs, pixels, w, h) || !w || !h) return;
+    worker().post([path, pixels = std::move(pixels), w, h]() mutable {
+        {  // at most 960 wide: a box filter by a whole step, the zip stays small
+            const std::uint32_t k = (w + 959) / 960;
+            if (k > 1) {
+                const std::uint32_t nw = w / k, nh = h / k;
+                std::vector<std::uint32_t> small(static_cast<std::size_t>(nw) * nh);
+                for (std::uint32_t y = 0; y < nh; ++y)
+                    for (std::uint32_t x = 0; x < nw; ++x) {
+                        std::uint32_t sum[4] = {};
+                        for (std::uint32_t j = 0; j < k; ++j)
+                            for (std::uint32_t i = 0; i < k; ++i) {
+                                const std::uint32_t c = pixels[static_cast<std::size_t>(y * k + j) * w + x * k + i];
+                                for (int b = 0; b < 4; ++b) sum[b] += (c >> (8 * b)) & 0xFFu;
+                            }
+                        std::uint32_t c = 0;
+                        for (int b = 0; b < 4; ++b) c |= (sum[b] / (k * k)) << (8 * b);
+                        small[static_cast<std::size_t>(y) * nw + x] = c;
+                    }
+                pixels.swap(small), w = nw, h = nh;
+            }
+        }
+        const std::vector<std::uint8_t> png = make_png(pixels.data(), w, h);
+        std::string why;
+        write_whole(fs::path(path), png.data(), png.size(), why);
+    }, "a report picture");
+}
+
 void on_present(const gs::DisplayRegs &regs) {
     g_last_regs = regs;
     g_have_regs = true;
+    if (g_quiet_wanted.load(std::memory_order_relaxed) && g_quiet_wanted.exchange(false)) quiet_picture(regs);
     if (!g_shot_wanted.load(std::memory_order_relaxed) || !g_shot_wanted.exchange(false)) return;
     std::vector<std::uint32_t> pixels;
     std::uint32_t w = 0, h = 0;
@@ -1267,7 +1311,13 @@ bool replay_begin() {
     return true;
 }
 
-void screenshot_as(const std::string &path) {
+void screenshot_as(const std::string &path, bool quiet) {
+    if (quiet) {  // (the problem report's pictures) taken by the drawing thread at its next picture: the game does not wait (on_present)
+        std::lock_guard<std::mutex> hold(quick::g_quiet_lock);
+        quick::g_quiet_path = path;
+        quick::g_quiet_wanted = true;
+        return;
+    }
     {
         std::lock_guard<std::mutex> hold(quick::g_shot_name_lock);
         quick::g_shot_name = path;
@@ -1275,7 +1325,7 @@ void screenshot_as(const std::string &path) {
     quick_request(QuickKey::screenshot);
 }
 
-void quick_request(QuickKey key) {
+void quick_request(QuickKey key, bool quiet) {
     unsigned bit = quick::kSave;
     const char *text = "Saving (F5)...";
     if (key == QuickKey::load) {
@@ -1299,7 +1349,7 @@ void quick_request(QuickKey key) {
         quick::g_shot_wanted = true;
     }
     if (quick::g_requests.fetch_or(bit) == 0) quick::g_asked_at.store(quick::now_ms());
-    quick::notice(0, text);
+    if (!quiet) quick::notice(0, text);
 }
 
 bool quick_notice(QuickNotice &out) {

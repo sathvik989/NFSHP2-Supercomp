@@ -151,3 +151,13 @@ namespace ImGui
     void MyFunction(const char* name, MyMatrix44* mtx);
 }
 */
+
+//---- (NFSHP2 Supercomp, 2026-12-26) the Mac build's compiler (zig's clang and its headers) leaves FLT_MIN / FLT_MAX undefined after
+// <float.h>: the compiler's own values then
+#include <cfloat>
+#ifndef FLT_MIN
+#define FLT_MIN __FLT_MIN__
+#endif
+#ifndef FLT_MAX
+#define FLT_MAX __FLT_MAX__
+#endif

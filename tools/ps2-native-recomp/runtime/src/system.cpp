@@ -968,8 +968,8 @@ bool replay_begin() { return false; }
 bool replay_active() { return false; }
 int replay_status() { return 0; }
 void record_begin_run() {}
-void quick_request(QuickKey) {}
-void screenshot_as(const std::string &) {}
+void quick_request(QuickKey, bool) {}
+void screenshot_as(const std::string &, bool) {}
 bool quick_notice(QuickNotice &) { return false; }
 void quick_watchdog() {}
 std::string quick_folder(const char *) { return {}; }

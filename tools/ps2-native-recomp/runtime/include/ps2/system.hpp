@@ -286,9 +286,9 @@ inline void (*on_card_copy)(const char *path) = nullptr;
 // --- Keys of a window run (docs/play-keys.md): F5 quick save, F8 quick load, F9 problem report ---
 enum class QuickKey { save, load, report, screenshot };  // screenshot: the picture alone, as a PNG (D-pad up in a race, F12)
 // Asks for it; any thread may call this. The emulation does the work at the next frame boundary.
-void quick_request(QuickKey key);
+void quick_request(QuickKey key, bool quiet = false);  // quiet: no note on the screen (screenshot_as)
 // a screenshot saved as `path` (a PNG, its folder made), not under the usual name (the game port's car tester, H119)
-void screenshot_as(const std::string &path);
+void screenshot_as(const std::string &path, bool quiet = false);  // quiet: no note on the screen, no line (the problem report's pictures)
 // What the player should be told. kind: 0 working on it, 1 saved, 2 loaded, 3 report written, 4 trouble. Returns the newest message
 // that was not taken yet.
 struct QuickNotice {

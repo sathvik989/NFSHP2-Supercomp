@@ -195,6 +195,7 @@ struct Global {
     PFN_vkGetAccelerationStructureBuildSizesKHR as_sizes = nullptr;
     PFN_vkCmdBuildAccelerationStructuresKHR build_as = nullptr;
     PFN_vkGetAccelerationStructureDeviceAddressKHR as_address = nullptr;
+    bool memory_budget = false;  // VK_EXT_memory_budget: the graphics memory in use, for the problem report (ps2vk_memory_use)
 } g;
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1614,6 +1615,66 @@ bool has_extension(const std::vector<VkExtensionProperties> &list, const char *n
     return false;
 }
 
+// (the problem report, Diagnostics on: the lead 2026-12-26, issue 2's patchy car reflections on a GeForce GT 1030 that no card here
+// shows) the graphics card in detail, as [vk-info] lines in the log: the driver and its version, every card the system lists, the
+// memory heaps, the ray tracing parts, a few limits and the whole extension list
+void graphics_card_lines(const std::vector<VkExtensionProperties> &available) {
+    VkPhysicalDeviceDriverProperties driver{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+    VkPhysicalDeviceProperties2 p2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
+    p2.pNext = &driver;
+    vkGetPhysicalDeviceProperties2(g.phys, &p2);
+    const VkPhysicalDeviceProperties &p = g.props;
+    const std::uint32_t v = p.driverVersion;
+    static const char *const kTypes[] = {"other", "integrated", "discrete", "virtual", "cpu"};
+    std::fprintf(stderr, "[vk-info] card: %s (vendor 0x%04X, device 0x%04X, %s), Vulkan %u.%u.%u\n", p.deviceName, p.vendorID, p.deviceID,
+                 p.deviceType <= 4 ? kTypes[p.deviceType] : "?", VK_API_VERSION_MAJOR(p.apiVersion), VK_API_VERSION_MINOR(p.apiVersion),
+                 VK_API_VERSION_PATCH(p.apiVersion));
+    // the driver's number (never four numbers with dots: the report's cleaning takes those for a network address): NVIDIA packs it in 10, 8, 8 and 6 bits, Intel on Windows 18.14, the rest as a Vulkan version
+    char version[64];
+    if (p.vendorID == 0x10DE) std::snprintf(version, sizeof version, "%u.%02u.%02u, build %u", v >> 22, (v >> 14) & 0xFF, (v >> 6) & 0xFF, v & 0x3F);
+#ifdef _WIN32
+    else if (p.vendorID == 0x8086) std::snprintf(version, sizeof version, "%u.%u", v >> 14, v & 0x3FFF);
+#endif
+    else std::snprintf(version, sizeof version, "%u.%u.%u", VK_API_VERSION_MAJOR(v), VK_API_VERSION_MINOR(v), VK_API_VERSION_PATCH(v));
+    std::fprintf(stderr, "[vk-info] driver: %s, %s (version %s, 0x%08X; conformance %u.%u.%u, %u)\n", driver.driverName, driver.driverInfo,
+                 version, v, driver.conformanceVersion.major, driver.conformanceVersion.minor, driver.conformanceVersion.subminor,
+                 driver.conformanceVersion.patch);
+    std::uint32_t count = 0;
+    vkEnumeratePhysicalDevices(g.instance, &count, nullptr);
+    std::vector<VkPhysicalDevice> devices(count);
+    vkEnumeratePhysicalDevices(g.instance, &count, devices.data());
+    for (VkPhysicalDevice d : devices) {
+        VkPhysicalDeviceProperties o;
+        vkGetPhysicalDeviceProperties(d, &o);
+        std::fprintf(stderr, "[vk-info] listed: %s (%s, Vulkan %u.%u)%s\n", o.deviceName, o.deviceType <= 4 ? kTypes[o.deviceType] : "?",
+                     VK_API_VERSION_MAJOR(o.apiVersion), VK_API_VERSION_MINOR(o.apiVersion), d == g.phys ? ": used" : "");
+    }
+    for (std::uint32_t i = 0; i < g.mem.memoryHeapCount; ++i)
+        std::fprintf(stderr, "[vk-info] memory heap %u: %.0f MB%s\n", i, g.mem.memoryHeaps[i].size / 1048576.0,
+                     g.mem.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT ? " (on the card)" : "");
+    std::string types;
+    for (std::uint32_t i = 0; i < g.mem.memoryTypeCount; ++i) {
+        const VkMemoryPropertyFlags f = g.mem.memoryTypes[i].propertyFlags;
+        char one[48];
+        std::snprintf(one, sizeof one, " %u:h%u%s%s%s%s", i, g.mem.memoryTypes[i].heapIndex, f & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT ? "D" : "",
+                      f & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT ? "V" : "", f & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT ? "C" : "",
+                      f & VK_MEMORY_PROPERTY_HOST_CACHED_BIT ? "$" : "");
+        types += one;
+    }
+    std::fprintf(stderr, "[vk-info] memory types (D card, V visible, C coherent, $ cached):%s\n", types.c_str());
+    std::fprintf(stderr, "[vk-info] ray tracing: %s (%s); robustness2 %s, unified layouts %s, memory budget %s\n",
+                 g.rt_possible ? "possible" : "not possible", g.rt ? "on" : "off", g.robust & 1 ? "on" : "off", g.unified_layouts ? "on" : "off",
+                 g.memory_budget ? "yes" : "no");
+    const VkPhysicalDeviceLimits &l = p.limits;
+    std::fprintf(stderr, "[vk-info] limits: image 2D %u, storage buffer %u MB, uniform buffer %u KB, samplers %u, bound sets %u, "
+                 "push constants %u, anisotropy %.0f, timestamp period %.2f ns\n", l.maxImageDimension2D, l.maxStorageBufferRange >> 20,
+                 l.maxUniformBufferRange >> 10, l.maxPerStageDescriptorSamplers, l.maxBoundDescriptorSets, l.maxPushConstantsSize,
+                 l.maxSamplerAnisotropy, l.timestampPeriod);
+    std::string names;
+    for (const VkExtensionProperties &e : available) names += std::string(" ") + e.extensionName;
+    std::fprintf(stderr, "[vk-info] extensions (%zu):%s\n", available.size(), names.c_str());
+}
+
 }  // namespace
 
 WGPUSurfaceImpl::~WGPUSurfaceImpl() {
@@ -1797,6 +1858,7 @@ WGPUFuture wgpuAdapterRequestDevice(WGPUAdapter, WGPUDeviceDescriptor const *des
     if (has_metal_objects) extensions.push_back(VK_EXT_METAL_OBJECTS_EXTENSION_NAME);
 #endif
     if (has_extension(available, "VK_KHR_portability_subset")) extensions.push_back("VK_KHR_portability_subset");  // (MoltenVK: to be enabled where listed)
+    if (has_extension(available, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME)) extensions.push_back(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME), g.memory_budget = true;
     // features: everything the device has (the shaders were checked against it), with the ones WebGPU's robustness
     // relies on; robustness2 lets bounds checks go to the driver as wgpu does
     VkPhysicalDeviceUnifiedImageLayoutsFeaturesKHR unified{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_UNIFIED_IMAGE_LAYOUTS_FEATURES_KHR};
@@ -1940,6 +2002,7 @@ WGPUFuture wgpuAdapterRequestDevice(WGPUAdapter, WGPUDeviceDescriptor const *des
     std::fprintf(stderr, "[vk] %s, Vulkan %u.%u.%u: own backend (unified image layouts %s, robustness2 %s)\n", g.props.deviceName,
                  VK_API_VERSION_MAJOR(g.props.apiVersion), VK_API_VERSION_MINOR(g.props.apiVersion), VK_API_VERSION_PATCH(g.props.apiVersion),
                  g.unified_layouts ? "on" : "off", g.robust & 1 ? "on" : "off");
+    if (const char *d = std::getenv("NFS_DIAGNOSTICS"); d && *d == '1') graphics_card_lines(available);
     if (info.callback) info.callback(WGPURequestDeviceStatus_Success, &g_device_obj, WGPUStringView{nullptr, 0}, info.userdata1, info.userdata2);
     return WGPUFuture{1};
 }
@@ -4955,4 +5018,21 @@ extern "C" int ps2vk_stutter_text(char *out, int size) {
                                 static_cast<unsigned long long>(pipelines), ms(pipeline_ns), ms(pipeline_max), static_cast<unsigned long long>(saves), ms(save_ns),
                                 static_cast<unsigned long long>(c.save_bytes.load(std::memory_order_relaxed) / 1024));
     return n < 0 ? 0 : std::min(n, size - 1);
+}
+
+// (the problem report's memory line, Diagnostics on) the graphics memory in use and the budget the driver gives the game, in bytes,
+// over the card's own heaps (VK_EXT_memory_budget; false without it)
+extern "C" bool ps2vk_memory_use(std::uint64_t *used, std::uint64_t *budget) {
+    *used = *budget = 0;
+    if (!g.memory_budget || !g.phys) return false;
+    VkPhysicalDeviceMemoryBudgetPropertiesEXT b{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT};
+    VkPhysicalDeviceMemoryProperties2 m{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2};
+    m.pNext = &b;
+    vkGetPhysicalDeviceMemoryProperties2(g.phys, &m);
+    bool any_local = false;
+    for (std::uint32_t i = 0; i < m.memoryProperties.memoryHeapCount; ++i)
+        any_local |= (m.memoryProperties.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) != 0;
+    for (std::uint32_t i = 0; i < m.memoryProperties.memoryHeapCount; ++i)
+        if (!any_local || m.memoryProperties.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) *used += b.heapUsage[i], *budget += b.heapBudget[i];
+    return true;
 }
