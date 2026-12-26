@@ -1,0 +1,100 @@
+# NFSHP2 Supercomp
+
+**Need for Speed: Hot Pursuit 2 (PS2), rebuilt as a native PC game.** The original game's code, translated to run natively on
+Windows, macOS and Linux (and as a PS5 package), with a modern renderer around it: any resolution, ultrawide, high frame rates,
+and ray-traced reflections and lighting.
+
+> Alpha 0.1. Expect rough edges.
+
+## What you get
+
+**Graphics**
+- Native PC renderer: Windows, macOS (Apple Silicon) and Linux
+- Any resolution, from 720p up to 4K and beyond
+- Any aspect ratio: 4:3, 16:9, 21:9 and 32:9 ultrawide
+- Windowed, fullscreen or borderless window
+- Up to 120 fps, natively (no frame generation)
+- HDR output
+- A Graphics page in Options: presets, resolution, aspect ratio, ray tracing on or off
+- Ray-traced reflections on every car
+- Ray-traced sun shadows
+- Ray-traced bounce light
+- Car headlights, fog lights, tail, brake and reverse lights that light the road at night
+- Photo mode, from the pause menu
+
+**Cars**
+- Dozens of added cars from Gran Turismo 4, Gran Turismo 4 Spec II, Gran Turismo 3 and Ford Street Racing (from your own discs)
+- Police versions of the added cars, with their own liveries
+- Each added car with its own engine sound
+- Backfire: Gran Turismo 4's exhaust flame and sound, on gear changes and lifting off the throttle
+- Customize: rims from Gran Turismo 4's wheel makers, in small, medium and large (L1 in the car select)
+- Number plates, damage and scuffs on the added cars
+- Japanese number plates on the Japanese cars
+- Working lamps on every added car, with fog lights and pop-up headlights where the car has them
+
+**Tracks**
+- New tracks: Palm City Street, Parkland Curve, Canyon Circuit and Wine Country, each with its own other time of day
+- Snow versions of the Coastal Parklands and Alpine tracks, and of National Forest
+- Night versions of Palm City and Alpine Trail (needs ray tracing)
+- Track Editor, in Extras
+- Test maps with baked lighting, in Extras (needs ray tracing)
+
+**Modes**
+- Up to 16 cars in a race
+- Split screen for up to 4 players, with player colours
+- LAN play: host or join between Windows, macOS and Linux, with a lobby, a track vote and every player's own car
+- Ghost car in Free Run: race against your own best lap
+- New Championship events: mixed knockout, time to beat and more
+- Records by car class, kept in your save
+
+**Controls and menus**
+- Keyboard support, with separate layouts for the menus and for driving
+- Button prompts that follow the device you use: DualSense, Xbox controller or keyboard
+- Controller and keyboard as one player or as two (the Controller page's Manage row)
+- Names for players 3 and 4
+- Four save slots, with autosave
+
+**Sound**
+- Discrete surround sound, from 3.1 up to 9.1.4, and a headphone mode
+- Your own MP3s in races (D-pad down for the next song)
+
+**Install**
+- One installer for each system that builds the game from your discs
+- A PS5 package, made by the same installer
+
+## What you need
+
+**You need your own discs.** No game files are included or downloaded; the installer builds everything from the disc images you
+dump yourself.
+
+| Disc | Needed for |
+|---|---|
+| Need for Speed: Hot Pursuit 2 (PS2, USA) | the game itself - **required** |
+| Gran Turismo 4 (USA, v2.00) | the added cars |
+| Gran Turismo 4 Spec II | more added cars and their engine sounds |
+| Gran Turismo 3: A-Spec (USA, v1.10) | the Porsche 911 GT3 |
+| Ford Street Racing (Europe) | the Ford GT90 |
+
+Only the Hot Pursuit 2 disc is required; each other disc adds its cars.
+
+## Install
+
+1. Download the installer for your system from **Releases** (Windows `.zip`, macOS `.dmg`, Linux `.AppImage`).
+2. Run it, point it at the folder with your disc images, and choose where to install.
+3. It downloads its build tools, builds the game on your machine and installs a **Need For Speed Hot Pursuit 2** folder you start
+   like any PC game. The first install takes a while; later updates are much quicker.
+
+The PS5 package is made by the same installer (tick *PS5 package*).
+
+## Status
+
+Alpha. Known issues are listed in the Issues tab. Bug reports are welcome: press **F9** in the game to save a report, then attach
+it to an issue.
+
+## Legal
+
+This is a fan project, not affiliated with or endorsed by Electronic Arts, Sony Interactive Entertainment, Polyphony Digital or
+Codemasters. It contains no game code or data from any of these games; you must own the original discs. Need for Speed and Hot
+Pursuit are trademarks of Electronic Arts; Gran Turismo is a trademark of Sony Interactive Entertainment.
+
+Button prompts: [Kenney](https://kenney.nl) Input Prompts (CC0).
