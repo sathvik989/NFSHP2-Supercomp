@@ -110,6 +110,11 @@ DOTNET = {
     'macos-arm64': Item('dotnet', '.NET SDK', '10.0.403', 'MIT', 'builds and runs GTPS2ModelTool (reads the GT4 car models)',
                         'https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.403/dotnet-sdk-10.0.403-osx-arm64.tar.gz',
                         230759804, '826d7ff91fa83b16bccd7edd7822581fe32b5228a4501aabe61d864168129d73'),
+    # (2026-12-27, the lead's Intel Mac: without its own entry the Linux SDK came - "Exec format error" at the NuGet restore;
+    # SHA-512 Microsoft's, checked; the SHA-256 measured on that file)
+    'macos-x86_64': Item('dotnet', '.NET SDK', '10.0.403', 'MIT', 'builds and runs GTPS2ModelTool (reads the GT4 car models)',
+                         'https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.403/dotnet-sdk-10.0.403-osx-x64.tar.gz',
+                         238694323, 'cccca37f1ce3a69f99982b80c9546019d149dd2ad26c4ecc01b3b3ab87abeb0e'),
     # (2026-12-24: SHA-512 Microsoft's, checked; the SHA-256 measured on that file)
     'windows': Item('dotnet', '.NET SDK', '10.0.403', 'MIT', 'builds and runs GTPS2ModelTool (reads the GT4 car models)',
                     'https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.403/dotnet-sdk-10.0.403-win-x64.zip',
