@@ -808,6 +808,10 @@ def install_program(cfg, g, log):
         try:                                     # (the bundle sealed with the ad-hoc signature its program already has)
             # (--identifier: the bundle's own, not the program's file name "ps2run" - macOS's permissions go by it; the Local Network one for
             # LAN Play, 2026-12-26: without NSLocalNetworkUsageDescription every race packet to another machine was "No route to host")
+            # (2026-12-27, the lead's M1 update test: "resource fork, Finder information, or similar detritus not allowed" - a Desktop that
+            # iCloud keeps puts Finder / file-provider tags on the files; codesign refuses them, and without the identifier LAN Play's
+            # permission is gone) the tags cleared first
+            subprocess.run(['xattr', '-cr', program(cfg, g)], timeout=120, capture_output=True)
             subprocess.run(['codesign', '--force', '--deep', '--sign', '-', '--identifier', 'org.ps2port.nfshp2', program(cfg, g)], check=True, timeout=120,
                            capture_output=True)
         except (OSError, subprocess.SubprocessError) as e:

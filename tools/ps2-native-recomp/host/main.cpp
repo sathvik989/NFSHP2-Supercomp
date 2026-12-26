@@ -720,12 +720,16 @@ int main(int argc, char **argv) {
         // (Diagnostics, host/safe_report.hpp) the run's marker now; at its end the problem report, then the log closed. A run that ends
         // otherwise (a crash, killed) leaves the marker: the start window packs its report at the next start
         static const std::filesystem::path saves = std::filesystem::path(ps2::os::path(ps2::quick_folder("logs"))).parent_path();
+#ifndef PS2_PLATFORM_PS5  // (the PS5: no start window, no report - its own PS5_FLIGHT)
         if (safe_report::on()) safe_report::started(saves, ps2::os::path(g_log.path()));
+#endif
         static auto end_run = [] {
             static bool done = false;
             if (done) return;
             done = true;
+#ifndef PS2_PLATFORM_PS5
             if (safe_report::on()) safe_report::finish(saves, ps2::os::path(g_log.path()));
+#endif
             g_log.stop();
         };
         ps2::g_options.on_exit = [] { end_run(); };
