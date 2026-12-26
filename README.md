@@ -87,8 +87,24 @@ The PS5 package is made by the same installer (tick *PS5 package*).
 
 ## Status
 
-Alpha. Known issues are listed in the Issues tab. Bug reports are welcome: press **F9** in the game to save a report, then attach
-it to an issue.
+Alpha. Known issues are listed in the Issues tab.
+
+## Reporting a problem
+
+Open a new issue in the **Issues** tab (choose *Bug report*) and include:
+
+1. **Your PC**: CPU, graphics card, RAM, operating system and version (e.g. Windows 11 24H2, macOS 15, SteamOS / Ubuntu 24.04),
+   graphics driver version if you know it
+2. **Where it happened**: the installer (which page) or the game (which menu, mode, track and car)
+3. **Your settings**: resolution, aspect ratio, display mode (windowed / fullscreen / borderless), Ray Tracing on or off
+4. **What happened**, and what you expected instead
+5. **How to make it happen again**, step by step, if you can
+6. **A screenshot or short video**, if it helps
+
+One problem per issue, please. Suggestions are welcome too: choose *Suggestion*.
+
+Please do not attach the game's **F9 reports** to an issue for now: they contain a copy of the game's memory (game data) and your
+account name in file paths. Screenshots and the details above are enough.
 
 ## Credits
 
