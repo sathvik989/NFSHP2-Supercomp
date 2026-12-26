@@ -75,7 +75,6 @@ dump yourself.
 | Gran Turismo 3: A-Spec (USA, v1.10) | more added cars, the Porsche 911 GT3 among them |
 | Ford Street Racing (Europe) | the Ford GT90 |
 
-Only the Hot Pursuit 2 disc is required; each other disc adds its cars.
 
 ## Install
 
