@@ -103,9 +103,6 @@ Open a new issue in the **Issues** tab (choose *Bug report*) and include:
 
 One problem per issue, please. Suggestions are welcome too: choose *Suggestion*.
 
-Please do not attach the game's **F9 reports** to an issue for now: they contain a copy of the game's memory (game data) and your
-account name in file paths. Screenshots and the details above are enough.
-
 ## Credits
 
 Built on the work of these projects - thank you:

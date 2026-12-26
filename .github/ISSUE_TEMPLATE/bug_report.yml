@@ -4,7 +4,7 @@ labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: "Thanks for reporting! Please fill in what you can. Do not attach the game's F9 reports for now (they contain game data and your account name)."
+      value: "Thanks for reporting! Please fill in what you can."
   - type: textarea
     id: pc
     attributes:
