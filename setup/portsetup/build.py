@@ -308,7 +308,9 @@ def game_flags(cfg):
                            capture_output=True, text=True, timeout=60, env=tc.env(cfg))
     except (OSError, subprocess.TimeoutExpired) as e:
         raise StepError('T206', 'The compiler could not be asked about this processor: %s' % e)
-    if r.returncode == 0 and '#define __AVX2__ 1' in r.stdout:
+    # (2026-12-27) NFSHP2_NO_AVX2=1: built as on a PC without AVX2 (the tests' way to that path - GitHub issue 1 - and a way out if
+    # this PC's answer is wrong)
+    if r.returncode == 0 and '#define __AVX2__ 1' in r.stdout and os.environ.get('NFSHP2_NO_AVX2') != '1':
         return '-mavx2 -ffp-contract=off' + profile_flag(cfg)
     return '-ffp-contract=off' + profile_flag(cfg)   # (2026-12-23: was '' - without AVX2 the build lost -ffp-contract=off)
 

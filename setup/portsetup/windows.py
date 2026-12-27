@@ -237,7 +237,8 @@ def game_flags(cfg):
                            text=True, timeout=60, env=env(cfg))
     except (OSError, subprocess.TimeoutExpired) as e:
         raise StepError('T206', 'The compiler could not be asked about this processor: %s' % e)
-    return '-mavx2 -ffp-contract=off' if r.returncode == 0 and '#define __AVX2__ 1' in r.stdout else '-ffp-contract=off'
+    avx2 = r.returncode == 0 and '#define __AVX2__ 1' in r.stdout and os.environ.get('NFSHP2_NO_AVX2') != '1'  # (as build.game_flags)
+    return '-mavx2 -ffp-contract=off' if avx2 else '-ffp-contract=off'
 
 
 class BuildTools(Step):

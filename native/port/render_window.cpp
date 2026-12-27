@@ -15,6 +15,7 @@
 #include "scene_snapshot.hpp"
 
 #include "ps2/os.hpp"
+#include "ps2/fpu.hpp"  // (ps2::fp::g_relaxed: fpu_simd.hpp brings it only with AVX2 - GitHub issue 1, a PC without it)
 #include "ps2/fpu_simd.hpp"
 #include "ps2/gpu_access.hpp"
 #include "ps2/memory.hpp"

@@ -21,6 +21,9 @@ namespace native::port {
 
 namespace {
 
+// (2026-12-27, GitHub issue 1: a PC without AVX2 - the setup builds without -mavx2 there - stopped at this file: ps2::fp4 exists only with
+// AVX2 or on ARM) without it the game's own ClassifyAABB runs (exact by definition, a little slower) and the native scenery is off
+#if defined(__AVX2__) || defined(__aarch64__)
 using ps2::fp4::load;
 using ps2::fp4::splat;
 using ps2::fp4::store;
@@ -181,12 +184,26 @@ std::uint32_t classify_aabb_pure(const ps2::Reg128 &min, const ps2::Reg128 &max,
     return r2 < 1ull ? 1u : 0u;
 }
 
+#else  // no fp4 here
+constexpr std::uint32_t kAddress = game::ClassifyAABB;
+void classify_aabb(ps2::Cpu &) {}  // (never run: hook() hands ClassifyAABB to the game's own code)
+}  // namespace (anonymous)
+std::uint32_t classify_aabb_pure(const ps2::Reg128 &, const ps2::Reg128 &, const ps2::Reg128 *, int &cycles) {
+    cycles = 0;  // (never called: scenery.cpp's native walk is off without fp4)
+    return 2;
+}
+#endif
+
 namespace {
 
 bool g_bypass = false;
 CheckStats g_stats{"ClassifyAABB"};
 
 bool hook(ps2::Cpu &c) {
+#if !(defined(__AVX2__) || defined(__aarch64__))
+    (void)c;
+    return false;  // (no fp4: the game's own ClassifyAABB)
+#endif
     static const bool off = switched_off("ClassifyAABB");
     if (off) return false;
     return run(c, kAddress, g_bypass, g_stats, classify_aabb);

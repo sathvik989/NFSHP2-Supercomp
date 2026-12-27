@@ -89,6 +89,9 @@ constexpr std::uint32_t kGrandNumCullInfos = 0x820;
 enum class Mode { off, native, check };
 Mode mode() {
     static const Mode m = [] {
+#if !(defined(__AVX2__) || defined(__aarch64__))
+        return Mode::off;  // (2026-12-27, GitHub issue 1: without AVX2 no ps2::fp4 - the game's own scenery code)
+#endif
         const char *v = std::getenv("NFS_NATIVE_SCENERY");
         if (!v) return Mode::off;
         if (!std::strcmp(v, "check")) return Mode::check;
@@ -712,6 +715,7 @@ struct Walk {
 
 // DrawAScenery up to the point where frame memory and the draw list come in (those are the commit's)
 void pure_draw(std::uint32_t self, std::int32_t number, std::uint32_t info, std::uint32_t vis, const ps2::Reg128 *clip, Walk &w) {
+#if defined(__AVX2__) || defined(__aarch64__)
     namespace fp4 = ps2::fp4;
     auto charge = [&](int n) { w.cycles += n; };
     std::uint32_t fcr = 0;
@@ -821,6 +825,9 @@ void pure_draw(std::uint32_t self, std::int32_t number, std::uint32_t info, std:
     }
     r.lift = (static_cast<std::uint32_t>(rd16s(inst + 0x0E)) & rd32(info + kInfoExclude) & 0x100u) != 0;
     w.records.push_back(r);
+#else
+    (void)self, (void)number, (void)info, (void)vis, (void)clip, (void)w;  // (never called: mode() is off without fp4)
+#endif
 }
 
 // TreeCull, pure (the walk's own cycles; DrawAScenery's records and cycles into `w`)
