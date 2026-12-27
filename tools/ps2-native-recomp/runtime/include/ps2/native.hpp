@@ -33,6 +33,10 @@ bool in_race();
 // (2026-12-24) driving: in a race with no pause menu up - the keyboard's race layout (host/keymap.cpp race_defaults)
 void set_driving(bool driving);
 bool driving();
+// (2026-12-27, GitHub issue 2: "pressing enter in escape menu acts as return button") a race's pause / post-race menu is up: Enter
+// presses only Cross there (choose), not Start too (resume) - the menus' layout keeps Start on Enter for "Press Start" (the lead, 2026-12-24)
+void set_race_menu(bool race_menu);
+bool race_menu();
 // (2026-12-24, the button icons: native/button_icons.cpp) the device the player last touched: 0 the keyboard (or the mouse),
 // 1 an Xbox-style pad (and any pad not PlayStation), 2 a PlayStation pad; and the key on a pad button in the layout in force
 // (keymap's Action order: 0..3 D-pad up / down / left / right, 12 Cross, 13 Circle, 14 Square, 15 Triangle, 16 L1, 17 R1,

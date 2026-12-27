@@ -845,9 +845,13 @@ void read_keyboard(std::uint16_t &pressed, std::uint8_t &lx, std::uint8_t &ly, s
         }
     };
     const keymap::Config &layout = ps2::driving() ? g_keys_race : g_keys;  // (2026-12-24) the race's keys while driving
+    // (ps2::race_menu) in a race's pause / post-race menu Enter chooses (Cross) and does not also resume (Start)
+    const bool enter_not_start = !ps2::driving() && ps2::race_menu();
     const auto any = [&](int action) {
-        for (int input : layout.inputs[action])
+        for (int input : layout.inputs[action]) {
+            if (enter_not_start && action == keymap::Start && (input == SDL_SCANCODE_RETURN || input == SDL_SCANCODE_KP_ENTER)) continue;
             if (down(input)) return true;
+        }
         return false;
     };
     for (int i = 0; i < 4; ++i)
@@ -2811,6 +2815,10 @@ void choose_pacing() {
                  mode.refresh_rate);
 }
 
+void show_message_box(const std::string &title, const std::string &text) {
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title.c_str(), text.c_str(), g_window);
+}
+
 int run_window(const std::function<int()> &emulate) {
     ps2::stutter_log_window();  // H68: late frames explained in states/hitches.log (PS2_STUTTER_LOG=0 off)
     choose_pacing();
@@ -2947,6 +2955,9 @@ bool in_race() { return g_in_race.load(); }
 std::atomic<bool> g_driving{false};
 void set_driving(bool driving) { g_driving.store(driving); }
 bool driving() { return g_driving.load(); }
+std::atomic<bool> g_race_menu{false};
+void set_race_menu(bool race_menu) { g_race_menu.store(race_menu); }
+bool race_menu() { return g_race_menu.load(); }
 int input_device() { return g_input_device.load(); }
 std::string key_name_for(int action, bool race) {
     std::lock_guard lock(g_keys_lock);

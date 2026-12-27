@@ -102,6 +102,7 @@ bool service_resource_loading(ps2::Cpu &c) {
         const bool paused = (pause && guest::rd<std::uint32_t>(pause) != 0u) || rc_state == 6u || rc_state == 7u;
         ps2::set_in_race(player && guest::rd<std::uint32_t>(player + 4) && !paused);  // (the D-pad's commands: not in a pause menu either)
         ps2::set_driving(player && guest::rd<std::uint32_t>(player + 4) && !paused);
+        ps2::set_race_menu(player && guest::rd<std::uint32_t>(player + 4) && paused);  // (Enter chooses there, not resumes too)
         native::modern_mode::auto_debug_handling(c, player && guest::rd<std::uint32_t>(player + 4));  // NFS_DEBUG_HANDLING=1
         // NFS_CAR_LOD=force (Modern mode, in a race; OFF by default; the models alone, with the race unchanged: gt3_body.cpp
         // lod_a_models, the default): every car at its LOD A, body and tyres (the lead,

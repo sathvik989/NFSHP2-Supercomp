@@ -31,6 +31,8 @@ ERRORS = {
     'P610': ('The PS5 kit is missing', 'This download has no PS5 kit for building the PS5 package on this system: untick the PS5 package, or build it on Linux.'),
     'P611': ('The PS5 kit is damaged', 'It does not match this setup version: download the setup again.'),
     'S001': ('Unexpected error', 'Something unexpected went wrong. Please share the log file.'),
+    'S004': ('Not enough free disk space', 'Free up space on that drive, or choose a setup folder on a drive with more room, and start again: '
+             'finished steps are kept.'),
     'D101': ('The required disc is missing', 'Put the disc image (.iso) of SLUS-20362 into the ISO folder.'),
     'D102': ('A disc image could not be read', 'Make the disc image again (a plain .iso) and replace the file.'),
     'D103': ('The disc image is incomplete', 'A file the game needs is missing from the image: make the image again.'),
@@ -313,6 +315,40 @@ def forget_moved_source(cmd, log):
         % os.path.basename(os.path.normpath(bdir)))
 
 
+# (2026-12-27, GitHub issue 2: a Steam Deck with 15.8 GB free stopped at "LLVM ... unpacking" - the compiler alone unpacks to 11 GB)
+# what a whole install takes in the setup folder, measured on the clean-room installs (2026-12-27): Windows ~15 GB, Linux 26 GB (LLVM
+# 11 GB of it), the Mac 26 GB and 39 GB with the PS5 package; with some room for the work in between
+INSTALL_GB = {'windows': 20, 'linux': 30, 'macos': 30}
+PS5_GB = 13
+
+
+def folder_gb(path):
+    total = 0
+    for d, _, files in os.walk(path):
+        for f in files:
+            try:
+                total += os.lstat(os.path.join(d, f)).st_size
+            except OSError:
+                pass
+    return total / 2 ** 30
+
+
+def check_free_space(cfg, steps, say):
+    """Before any step: the room still needed (the whole install's size less what the setup folder already holds - a resumed or
+    updated install needs little) against the drive's free space; S004 with both numbers when it does not fit."""
+    if not any(not s.done(cfg) for s in steps):
+        return
+    total = INSTALL_GB.get(cfg.target, 30) + (PS5_GB if getattr(cfg, 'ps5', False) else 0)
+    have = sum(folder_gb(os.path.join(cfg.root, n)) for n in ('Tools', 'Output', 'Need For Speed Hot Pursuit 2') if os.path.isdir(os.path.join(cfg.root, n)))
+    need = max(2.0, total - have)
+    try:
+        free = shutil.disk_usage(cfg.root).free / 2 ** 30
+    except OSError:
+        return
+    if free < need:
+        raise StepError('S004', 'This install needs about %.0f GB more free space in %s; that drive has %.1f GB free.' % (need, cfg.root, free))
+
+
 def clamp_future_times(cfg, say):
     """(2026-12-26, GitHub issue 2 and a YouTube comment: "Building the translator failed", ninja's "manifest 'build.ninja' still
     dirty after 100 tries, perhaps system time is not set") A zip keeps its files' times as the maker's local time with no time
@@ -538,6 +574,7 @@ def run_steps(cfg, steps, log, progress, on_finish):
     def work():
         ok, message = False, ''
         try:
+            check_free_space(cfg, steps, say)
             settle_source(cfg, say)
             clamp_future_times(cfg, say)
             for line in log_header(cfg, steps):

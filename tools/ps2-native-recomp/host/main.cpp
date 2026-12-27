@@ -733,6 +733,12 @@ int main(int argc, char **argv) {
             g_log.stop();
         };
         ps2::g_options.on_exit = [] { end_run(); };
+        ps2::g_options.fatal_message = [](const std::string &title, const std::string &text) {
+            std::fprintf(stderr, "[host] %s\n", text.c_str());
+            show_message_box(title, text);
+            end_run();
+            std::_Exit(3);
+        };
         std::atexit([] { end_run(); });  // the window run that returns from main
     }
 #endif

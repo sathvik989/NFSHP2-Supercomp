@@ -70,6 +70,9 @@ struct Options {
     std::function<std::string(std::size_t lines)> recent_log;  // the host's copy of the log: its last lines ...
     std::function<std::string(std::size_t lines)> first_log;   // ... and its first lines
     std::function<void()> on_exit;                             // the window run is about to end the process
+    // (2026-12-27) a window run that cannot go on (no graphics card it can use): the host shows the text in a message box and ends the
+    // run; unset (headless runs) the runtime only logs it
+    std::function<void(const std::string &title, const std::string &text)> fatal_message;
     // recording and replaying of the controller ports (docs/replay.md)
     bool auto_record = false;                                  // a window run records by itself (the host sets it; PS2_RECORD=0 or --no-record turns it off)
     std::string record_path;                                   // --record <file>: record from the start of this run into that file

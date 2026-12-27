@@ -341,8 +341,10 @@ def _safe_target(base, name):
     return p
 
 
-def unpack(it, path, dest):
-    """Unpacks the archive at path into dest (made fresh), dropping it.top; a single file is copied and made runnable."""
+def unpack(it, path, dest, report=None):
+    """Unpacks the archive at path into dest (made fresh), dropping it.top; a single file is copied and made runnable. report(f): the
+    share done, 0 - 1 (2026-12-27, GitHub issue 2: LLVM's 11 GB unpack took long enough on a Steam Deck to look stuck)"""
+    report = report or (lambda f: None)
     if os.path.isdir(dest):
         shutil.rmtree(dest)
     os.makedirs(dest)
@@ -361,7 +363,9 @@ def unpack(it, path, dest):
 
     if zipfile.is_zipfile(path):
         with zipfile.ZipFile(path) as z:
-            for info in z.infolist():
+            infos = z.infolist()
+            for i, info in enumerate(infos):
+                report(i / max(1, len(infos)))
                 t = target(info.filename)
                 if t is None:
                     continue
@@ -375,8 +379,10 @@ def unpack(it, path, dest):
                 if mode:
                     os.chmod(t, mode)
     elif tarfile.is_tarfile(path):
-        with tarfile.open(path) as tf:
+        size = max(1, os.path.getsize(path))
+        with open(path, 'rb') as raw, tarfile.open(fileobj=raw) as tf:
             for m in tf:
+                report(raw.tell() / size)   # (the packed bytes read so far)
                 t = target(m.name)
                 if t is None:
                     continue
@@ -422,7 +428,16 @@ class Download(core.Step):
         path = fetch(it, downloads(cfg.root), log, lambda f: progress(f * 0.8), cancelled)
         log('%s: unpacking' % it.file)
         dest = os.path.join(tools(cfg.root), it.key)
-        unpack(it, path, dest)
+        shown = [0]
+
+        def report(f):
+            progress(0.8 + f * 0.2)
+            if f * 10 >= shown[0] + 1 and os.path.getsize(path) > 200 * 2 ** 20:   # a big one (LLVM): a line every 10 %
+                shown[0] = int(f * 10)
+                log('%s: unpacking, %d %%' % (it.file, shown[0] * 10))
+            if cancelled():
+                raise core.StepError('S000')
+        unpack(it, path, dest, report)
         with open(os.path.join(dest, '.done'), 'w') as f:
             f.write(it.mark + '\n')
         progress(1.0)

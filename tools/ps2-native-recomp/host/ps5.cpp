@@ -1122,6 +1122,8 @@ bool open_window(bool) {
 
 void poll_input() { poll_pads(); }
 
+void show_message_box(const std::string &, const std::string &) {}  // (the console: the log has it)
+
 int run_window(const std::function<int()> &emulate) {
     // param.json's attribute3 asks the console for 119.88 Hz; the display's mode list says 59.94 (the probe). The presenter
     // measures the real spacing of its presents; this is only where its estimate starts
@@ -1224,6 +1226,8 @@ void set_in_race(bool in_race) { g_race.store(in_race, std::memory_order_relaxed
 bool in_race() { return g_race.load(std::memory_order_relaxed); }
 void set_driving(bool) {}  // (the keyboard's race layout: no keyboard on the console)
 bool driving() { return false; }
+void set_race_menu(bool) {}  // (the keyboard's Enter: no keyboard on the console)
+bool race_menu() { return false; }
 int input_device() { return 2; }  // (the console: the DualSense)
 std::string key_name_for(int, bool) { return {}; }
 unsigned input_generation() { return 1; }

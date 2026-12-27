@@ -501,7 +501,17 @@ void init() {
 #ifdef PS2_GPU
     const char *backend = std::getenv("PS2_GS");
     const gpu::Mode wanted = !backend || std::strcmp(backend, "gpu") == 0 ? gpu::Mode::primary : std::strcmp(backend, "both") == 0 ? gpu::Mode::mirror : gpu::Mode::off;
-    if (wanted != gpu::Mode::off && !gpu::init(wanted)) std::fprintf(stderr, "[gs] WebGPU unavailable, using the software renderer\n");
+    if (wanted != gpu::Mode::off && !gpu::init(wanted)) {
+        std::fprintf(stderr, "[gs] WebGPU unavailable, using the software renderer\n");
+        // (2026-12-27) the software renderer draws nothing a window shows: a player saw only a black screen. Say why, and end the run
+        if (g_options.fatal_message)
+            g_options.fatal_message("Need For Speed Hot Pursuit 2",
+                                    "Sorry, the game can't start on this PC yet.\n\n"
+                                    "NFSHP2 Supercomp is still in its early alpha, and for now it needs a graphics card that supports "
+                                    "Vulkan 1.3. Yours (or its current driver) doesn't seem to.\n\n"
+                                    "Installing the newest driver for your graphics card may fix this. We plan to support more kinds of "
+                                    "graphics cards as soon as we can - thank you for your patience!");
+    }
 #endif
 }
 
