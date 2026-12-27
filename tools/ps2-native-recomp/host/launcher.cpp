@@ -119,7 +119,15 @@ int run(int argc, char **argv, const std::filesystem::path &saves) {
     if (h > usable.h * 9 / 10) h = usable.h * 9 / 10;
     SDL_Window *win = SDL_CreateWindow("NFSHP2 Supercomp", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h,
                                        SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
+#if defined(__linux__)
+    // (2026-12-27) Linux: drawn without the graphics chip. The installed game's SDL has no desktop OpenGL, so its renderer took GLES
+    // through EGL, and Mesa took the X11 display for a Wayland one and crashed before the window showed (every installed Linux game;
+    // the dev build's system SDL uses GLX). A menu needs no GPU, and the game's own window is Vulkan as before
+    SDL_SetHint(SDL_HINT_FRAMEBUFFER_ACCELERATION, "0");
+    SDL_Renderer *ren = win ? SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE) : nullptr;
+#else
     SDL_Renderer *ren = win ? SDL_CreateRenderer(win, -1, SDL_RENDERER_PRESENTVSYNC | SDL_RENDERER_ACCELERATED) : nullptr;
+#endif
     if (!ren && win) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
     if (!win || !ren) {
         std::fprintf(stderr, "[launcher] no window (%s): the game starts as it is\n", SDL_GetError());
@@ -229,6 +237,9 @@ int run(int argc, char **argv, const std::filesystem::path &saves) {
             result = std::string(auto_choice) == "play" ? 1 : 0, running = false;
         }
         SDL_RenderPresent(ren);
+#if defined(__linux__)
+        SDL_Delay(16);  // (the software renderer: no vsync to pace the loop - about 60 a second, not a busy core)
+#endif
     }
     ImGui_ImplSDLRenderer2_Shutdown();
     ImGui_ImplSDL2_Shutdown();
