@@ -440,12 +440,13 @@ class Translate(Step):
         # translator again and its files, the same bytes, all got new dates: the whole game compiled again) translated into a staging
         # folder, then only the files whose bytes changed replace the old ones (core.sync_tree)
         final = generated(cfg)
-        gen = final + '.new'
+        staging = out(cfg, 'generated.new')  # (the folder keeps its game's name: fast_regions.py takes the game from it)
+        gen = os.path.join(staging, os.path.basename(os.path.normpath(final)))
         fp = out(cfg, 'generated', 'fingerprint.txt')
         if os.path.exists(fp):
             os.remove(fp)
-        if os.path.isdir(gen):
-            shutil.rmtree(gen)
+        if os.path.isdir(staging):
+            shutil.rmtree(staging)
         os.makedirs(gen, exist_ok=True)
         e, h, t, r = lists(cfg)
         run([translator(cfg, 'eerecomp'), elf(cfg), '--entries', e, '--hooks', h, '--toggles', t, '--remaps', r,
@@ -461,7 +462,7 @@ class Translate(Step):
         iop_modules(cfg, gen, log, progress, cancelled)
         progress(0.9)
         changed = core.sync_tree(gen, final)
-        shutil.rmtree(gen)
+        shutil.rmtree(staging)
         gen = final
         log('The translated code: %d files new or changed (only those compile)' % changed)
         digest = fingerprint(gen)
