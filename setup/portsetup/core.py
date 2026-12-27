@@ -353,54 +353,126 @@ def default_source():
     return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
+def sync_tree(src, dest):
+    """dest made the same as src, touching only what differs: a file whose bytes are the same keeps its date (so a build depending on it
+    stays up to date), a changed or new one is copied, one src no longer has is removed. Returns how many were copied."""
+    os.makedirs(dest, exist_ok=True)
+    changed = 0
+    keep = set()
+    for d, dirs, files in os.walk(src):
+        rel = os.path.relpath(d, src)
+        os.makedirs(os.path.join(dest, rel), exist_ok=True)
+        for f in files:
+            a, b = os.path.join(d, f), os.path.join(dest, rel, f)
+            keep.add(os.path.normcase(os.path.normpath(b)))
+            if os.path.isfile(b) and not os.path.islink(a) and os.path.getsize(a) == os.path.getsize(b):
+                with open(a, 'rb') as x, open(b, 'rb') as y:
+                    if x.read() == y.read():
+                        continue
+            if os.path.lexists(b):
+                os.remove(b)
+            shutil.copy2(a, b, follow_symlinks=False)
+            changed += 1
+    for d, dirs, files in os.walk(dest):
+        for f in files:
+            p = os.path.join(d, f)
+            if os.path.normcase(os.path.normpath(p)) not in keep:
+                os.remove(p)
+    return changed
+
+
+def built_from(cfg):
+    """(an existing install) the source folder its game build was set up from and the version that built it, from the build's
+    CMakeCache.txt (CMAKE_HOME_DIRECTORY = <source>/tools/ps2-native-recomp, PS2_COMMIT = the setup's VERSION); (None, None) without."""
+    home = version = None
+    try:
+        with open(os.path.join(cfg.output, 'build', 'game', 'CMakeCache.txt'), encoding='utf-8', errors='replace') as f:
+            for line in f:
+                if line.startswith('CMAKE_HOME_DIRECTORY:'):
+                    home = line.split('=', 1)[1].strip()
+                elif line.startswith('PS2_COMMIT:'):
+                    version = line.split('=', 1)[1].strip()
+    except OSError:
+        return None, None
+    root = os.path.dirname(os.path.dirname(os.path.normpath(home))) if home else None
+    return root, version
+
+
+def restore_unchanged_dates(src, since, say=None):
+    """(a newer setup unpacked over the folder the game was built from: every file rewritten with the new zip's date, the old dates
+    gone) every file NOT changed since the version that built the game (changed_since.json, made from the repository when the setup
+    is released) set to an old date again, so only the changed ones compile. False when that version is not in the list."""
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'changed_since.json'), encoding='utf-8') as f:
+            lists = json.load(f)
+    except (OSError, ValueError):
+        return False
+    changed = lists.get(since)
+    if changed is None:
+        return False
+    changed = {os.path.normcase(os.path.normpath(p)) for p in changed}
+    old = 946684800  # 2000-01-01: older than anything built
+    n = 0
+    for d, dirs, files in os.walk(src):
+        for f in files:
+            p = os.path.join(d, f)
+            rel = os.path.normcase(os.path.normpath(os.path.relpath(p, src)))
+            if rel not in changed:
+                try:
+                    os.utime(p, (old, old))
+                    n += 1
+                except OSError:
+                    pass
+    if say:
+        say('The setup was unpacked over its old folder: %d unchanged files keep the build (%d changed since %s compile)'
+            % (n, len(changed), since))
+    return True
+
+
 def settle_source(cfg, say=None):
-    """The Mac app and the Linux AppImage: its source copied into the setup folder (Output/source) and used from there. Inside the app it sits at a
-    path that changes at every start - a downloaded app runs from a random copy of itself (App Translocation) - and CMake
-    remembers the paths it is given: a second start (a resumed or repeated build) would find them gone (2026-12-24, the
-    lead's .dmg test). Copied again when the app's source differs (its VERSION file, else its size)."""
-    # (the Linux AppImage the same: it runs from a read-only mount at a new /tmp/.mount_* path at every start; $APPIMAGE is set)
-    if not (FROZEN and (sys.platform == 'darwin' or os.environ.get('APPIMAGE'))) or not os.path.isdir(cfg.source):
+    """The source the game is built from, kept in one place so a newer setup rebuilds only what changed (the lead, 2026-12-27: "Aint
+    no one wants to rebuild the same thing just to have the same output"). The Mac app and the Linux AppImage run from a path that
+    changes at every start (App Translocation; a read-only /tmp/.mount_* with $APPIMAGE set) and CMake remembers its paths (2026-12-24,
+    the lead's .dmg test); a Windows zip unpacks every file anew with the new release's dates (west of India in the future - all of them
+    set to now by clamp_future_times). So the source is copied to Output/source, only the files whose bytes changed (sync_tree).
+    An install already built from elsewhere (Windows up to ALPHA-v0.1.2 built from the unpacked setup's own folder) keeps building
+    there - a new path would compile everything once: the setup's files are synced into that folder, or, when this setup IS that folder
+    (unpacked over the old one), the unchanged files get their old dates back (restore_unchanged_dates)."""
+    if not (FROZEN and (sys.platform in ('darwin', 'win32') or os.environ.get('APPIMAGE'))) or not os.path.isdir(cfg.source):
         return
     dest = os.path.join(cfg.output, 'source')
-    if os.path.abspath(cfg.source) == os.path.abspath(dest):
+    root, version = built_from(cfg) if sys.platform == 'win32' else (None, None)
+    if root and os.path.normcase(os.path.abspath(root)) != os.path.normcase(os.path.abspath(dest)):
+        if os.path.normcase(os.path.abspath(root)) == os.path.normcase(os.path.abspath(cfg.source)):
+            mark = os.path.join(cfg.output, 'source.restored')
+            want = '%s from %s' % (VERSION, version)
+            try:
+                have = open(mark).read().strip()
+            except OSError:
+                have = ''
+            if have != want:
+                if restore_unchanged_dates(cfg.source, version, say):
+                    with open(mark, 'w') as f:
+                        f.write(want + '\n')
+            return  # built here; cfg.source stays
+        if os.path.isdir(os.path.join(root, 'tools', 'ps2-native-recomp')):
+            dest = root  # the folder the build knows: synced, its unchanged files keep their dates (deleted: Output/source, built anew)
+    if os.path.normcase(os.path.abspath(cfg.source)) == os.path.normcase(os.path.abspath(dest)):
         return
+
     def stamp(folder):
         return '%s %s' % (VERSION, sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(folder) for f in fs))
     mark = os.path.join(cfg.output, 'source.stamp')
-    want = stamp(cfg.source)
+    want = stamp(cfg.source) + ' -> ' + os.path.abspath(dest)
     try:
         have = open(mark).read().strip()
     except OSError:
         have = ''
     if have != want or not os.path.isdir(dest):
-        # only the files whose bytes differ are replaced, the rest keep their dates (2026-12-25, the lead: "please dont build
-        # the whole game for mac again" - a newer installer's files all carry its commit's date: copied wholesale, every
-        # game file looked changed and the game was compiled again); files the new source no longer has are removed
-        os.makedirs(dest, exist_ok=True)
-        changed = 0
-        keep = set()
-        for d, dirs, files in os.walk(cfg.source):
-            rel = os.path.relpath(d, cfg.source)
-            os.makedirs(os.path.join(dest, rel), exist_ok=True)
-            for f in files:
-                a, b = os.path.join(d, f), os.path.join(dest, rel, f)
-                keep.add(os.path.normpath(b))
-                if os.path.isfile(b) and not os.path.islink(a) and os.path.getsize(a) == os.path.getsize(b):
-                    with open(a, 'rb') as x, open(b, 'rb') as y:
-                        if x.read() == y.read():
-                            continue
-                if os.path.lexists(b):
-                    os.remove(b)
-                shutil.copy2(a, b, follow_symlinks=False)
-                changed += 1
-        for d, dirs, files in os.walk(dest):
-            for f in files:
-                p = os.path.normpath(os.path.join(d, f))
-                if p not in keep:
-                    os.remove(p)
+        changed = sync_tree(cfg.source, dest)
         if say:
-            say('The setup\'s files copied to Output/source: %d new or changed (the setup runs from a different place '
-                'at every start)' % changed)
+            say('The setup\'s files copied to %s: %d new or changed (only those compile)'
+                % ('Output/source' if dest == os.path.join(cfg.output, 'source') else 'the folder the game was built from', changed))
         with open(mark, 'w') as f:
             f.write(want + '\n')
     cfg.source = dest

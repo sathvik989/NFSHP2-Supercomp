@@ -436,10 +436,16 @@ class Translate(Step):
                              os.path.join(s, 'fast_regions.py'), os.path.join(s, 'iop_recomp.py')]
 
     def run(self, cfg, log, progress, cancelled):
-        gen = generated(cfg)
+        # (2026-12-27, the lead: "Aint no one wants to rebuild the same thing just to have the same output" - a newer setup ran the
+        # translator again and its files, the same bytes, all got new dates: the whole game compiled again) translated into a staging
+        # folder, then only the files whose bytes changed replace the old ones (core.sync_tree)
+        final = generated(cfg)
+        gen = final + '.new'
         fp = out(cfg, 'generated', 'fingerprint.txt')
         if os.path.exists(fp):
             os.remove(fp)
+        if os.path.isdir(gen):
+            shutil.rmtree(gen)
         os.makedirs(gen, exist_ok=True)
         e, h, t, r = lists(cfg)
         run([translator(cfg, 'eerecomp'), elf(cfg), '--entries', e, '--hooks', h, '--toggles', t, '--remaps', r,
@@ -454,6 +460,10 @@ class Translate(Step):
         # paths relative to that folder, so the files (their first line names the IRX) are the same in every user's folder
         iop_modules(cfg, gen, log, progress, cancelled)
         progress(0.9)
+        changed = core.sync_tree(gen, final)
+        shutil.rmtree(gen)
+        gen = final
+        log('The translated code: %d files new or changed (only those compile)' % changed)
         digest = fingerprint(gen)
         with open(fp, 'w') as f:
             f.write(digest + '\n')
