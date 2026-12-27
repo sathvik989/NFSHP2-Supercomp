@@ -5,8 +5,17 @@
 "native/port/scenery.cpp",
 "setup/make_changed_since.py",
 "setup/portsetup/build.py",
+"setup/portsetup/changed_since.json",
 "setup/portsetup/core.py",
-"setup/portsetup/windows.py"
+"setup/portsetup/download.py",
+"setup/portsetup/windows.py",
+"tools/ps2-native-recomp/host/main.cpp",
+"tools/ps2-native-recomp/host/ps5.cpp",
+"tools/ps2-native-recomp/host/window.cpp",
+"tools/ps2-native-recomp/host/window.hpp",
+"tools/ps2-native-recomp/runtime/include/ps2/native.hpp",
+"tools/ps2-native-recomp/runtime/include/ps2/system.hpp",
+"tools/ps2-native-recomp/runtime/src/gs/gs.cpp"
 ],
 "ALPHA-v0.1.2": [
 "README.md",
@@ -21,7 +30,14 @@
 "setup/portsetup/core.py",
 "setup/portsetup/download.py",
 "setup/portsetup/update.py",
-"setup/portsetup/windows.py"
+"setup/portsetup/windows.py",
+"tools/ps2-native-recomp/host/main.cpp",
+"tools/ps2-native-recomp/host/ps5.cpp",
+"tools/ps2-native-recomp/host/window.cpp",
+"tools/ps2-native-recomp/host/window.hpp",
+"tools/ps2-native-recomp/runtime/include/ps2/native.hpp",
+"tools/ps2-native-recomp/runtime/include/ps2/system.hpp",
+"tools/ps2-native-recomp/runtime/src/gs/gs.cpp"
 ],
 "ALPHA-v0.1.1": [
 "README.md",
@@ -41,7 +57,13 @@
 "setup/portsetup/toolchain.py",
 "setup/portsetup/update.py",
 "setup/portsetup/windows.py",
-"tools/ps2-native-recomp/host/main.cpp"
+"tools/ps2-native-recomp/host/main.cpp",
+"tools/ps2-native-recomp/host/ps5.cpp",
+"tools/ps2-native-recomp/host/window.cpp",
+"tools/ps2-native-recomp/host/window.hpp",
+"tools/ps2-native-recomp/runtime/include/ps2/native.hpp",
+"tools/ps2-native-recomp/runtime/include/ps2/system.hpp",
+"tools/ps2-native-recomp/runtime/src/gs/gs.cpp"
 ],
 "ALPHA-v0.1": [
 ".github/ISSUE_TEMPLATE/bug_report.yml",
@@ -71,9 +93,14 @@
 "tools/ps2-native-recomp/host/launcher.cpp",
 "tools/ps2-native-recomp/host/launcher.hpp",
 "tools/ps2-native-recomp/host/main.cpp",
+"tools/ps2-native-recomp/host/ps5.cpp",
 "tools/ps2-native-recomp/host/safe_report.cpp",
 "tools/ps2-native-recomp/host/safe_report.hpp",
+"tools/ps2-native-recomp/host/window.cpp",
+"tools/ps2-native-recomp/host/window.hpp",
+"tools/ps2-native-recomp/runtime/include/ps2/native.hpp",
 "tools/ps2-native-recomp/runtime/include/ps2/system.hpp",
+"tools/ps2-native-recomp/runtime/src/gs/gs.cpp",
 "tools/ps2-native-recomp/runtime/src/net_stream.inc",
 "tools/ps2-native-recomp/runtime/src/quick_keys.inc",
 "tools/ps2-native-recomp/runtime/src/system.cpp",
