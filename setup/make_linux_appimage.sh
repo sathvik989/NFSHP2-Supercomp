@@ -8,7 +8,23 @@ set -e
 cd "$(dirname "$0")"
 [ -n "$SOURCE" ] || { echo "SOURCE=<the exported tree> is needed"; exit 1; }
 TOOL="${APPIMAGETOOL:-appimagetool}"
-python3 -m PyInstaller --noconfirm --distpath dist --workpath build Setup.spec
+# (2026-12-27, LINUX_OLD_GLIBC_PLAN.md) PYTHON=<a python-build-standalone 3.12>: PyInstaller copies the Python's libraries in, so a
+# new system's Python (Ubuntu 26.04's 3.14: glibc 2.38 - 2.42) made an installer that quit on Ubuntu 22.04 / 24.04. The standalone
+# one needs glibc 2.17, like Windows' and the Mac's installers it is a 3.12. MAX_GLIBC: the newest glibc any file may need
+PY="${PYTHON:-python3}"
+MAX_GLIBC="${MAX_GLIBC:-2.35}"
+"$PY" -m PyInstaller --noconfirm --distpath dist --workpath build Setup.spec
+# every program and library in the installer against MAX_GLIBC (the game itself is built for 2.35: Ubuntu 22.04 is the floor)
+TOO_NEW=$(find dist/Setup -type f | while read -r f; do
+    head -c 4 "$f" 2>/dev/null | grep -q "ELF" || continue
+    v=$(objdump -T "$f" 2>/dev/null | grep -o 'GLIBC_2\.[0-9]*' | sed 's/GLIBC_//' | sort -t. -k2 -n -u | tail -1)
+    if [ -n "$v" ] && [ "${v#2.}" -gt "${MAX_GLIBC#2.}" ]; then echo "  $f needs glibc $v"; fi
+done; true)
+if [ -n "$TOO_NEW" ]; then
+    echo "These need a newer glibc than $MAX_GLIBC (the installer would not start on older Linux); build with PYTHON=<python-build-standalone 3.12>:"
+    echo "$TOO_NEW"
+    exit 1
+fi
 APPDIR="$(mktemp -d)/NFSHP2-Setup.AppDir"
 mkdir -p "$APPDIR/usr/bin"
 cp -R dist/Setup/. "$APPDIR/usr/bin/"

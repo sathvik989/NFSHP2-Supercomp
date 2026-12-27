@@ -291,7 +291,10 @@ class DesktopHeaders(core.Step):
         run(cfg, [cmake(root), '-S', source(root, 'desktop/expat'), '-B', bdir, '-G', 'Ninja'] + tc.cmake_args(cfg) +
             ['-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_INSTALL_PREFIX=' + exp, '-DCMAKE_INSTALL_LIBDIR=lib',
              '-DEXPAT_SHARED_LIBS=OFF', '-DEXPAT_BUILD_TOOLS=OFF', '-DEXPAT_BUILD_EXAMPLES=OFF',
-             '-DEXPAT_BUILD_TESTS=OFF', '-DEXPAT_BUILD_DOCS=OFF', '-DEXPAT_BUILD_PKGCONFIG=OFF'],
+             '-DEXPAT_BUILD_TESTS=OFF', '-DEXPAT_BUILD_DOCS=OFF', '-DEXPAT_BUILD_PKGCONFIG=OFF',
+             # (2026-12-27, LINUX_OLD_GLIBC_PLAN.md) wayland-scanner runs on the player's PC: arc4random_buf is glibc 2.36 (the
+             # sysroot's), Ubuntu 22.04 has 2.35 ("GLIBC_2.36 not found"); expat takes getrandom (2.25) instead
+             '-DHAVE_ARC4RANDOM_BUF=0', '-DHAVE_ARC4RANDOM=0'],
             log, cancelled, 'CMake (expat)')
         run(cfg, [cmake(root), '--build', bdir, '--target', 'install', '-j', str(build.jobs(cfg))],
             log, cancelled, 'expat', progress=lambda f: progress(0.1 + 0.4 * f))
