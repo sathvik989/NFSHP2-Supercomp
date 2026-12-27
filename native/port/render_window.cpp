@@ -94,7 +94,11 @@ bool service_resource_loading(ps2::Cpu &c) {
         // (the lead, 2026-12-26: "the arrow keys or wasd dont work on the pause menu" - a LAN race's pause menu: the race coordinator in its pause
         // state 6, the menu's own State not set; the arrows were the race's keys and the D-pad's commands, "Screenshot...") paused by either
         const std::uint32_t pause = guest::rd<std::uint32_t>(game::pPauseMenu), coordinator = guest::rd<std::uint32_t>(game::pRaceCoordinator);
-        const bool paused = (pause && guest::rd<std::uint32_t>(pause) != 0u) || (coordinator && guest::rd<std::uint32_t>(coordinator) == 6u);
+        // (2026-12-27, GitHub issue 2: "after the race, when trying to move to exit race, buttons doesn't work and one of the buttons pressed
+        // select button (which forced me to restart)" - a keyboard player: the menu after the finish is RCSTATE_POSTRACE 7, and the race
+        // layout stayed on there: Up = gas = cross, which chose the highlighted Restart) the post-race menu as a menu too
+        const std::uint32_t rc_state = coordinator ? guest::rd<std::uint32_t>(coordinator) : 0u;
+        const bool paused = (pause && guest::rd<std::uint32_t>(pause) != 0u) || rc_state == 6u || rc_state == 7u;
         ps2::set_in_race(player && guest::rd<std::uint32_t>(player + 4) && !paused);  // (the D-pad's commands: not in a pause menu either)
         ps2::set_driving(player && guest::rd<std::uint32_t>(player + 4) && !paused);
         native::modern_mode::auto_debug_handling(c, player && guest::rd<std::uint32_t>(player + 4));  // NFS_DEBUG_HANDLING=1
