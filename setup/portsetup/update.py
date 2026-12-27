@@ -38,7 +38,8 @@ def newest(timeout=4.0):
     try:
         req = urllib.request.Request(os.environ.get('NFSHP2_UPDATE_URL') or RELEASES,
                                      headers={'User-Agent': 'port-setup/' + core.VERSION, 'Accept': 'application/vnd.github+json'})
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        from .download import open_url  # (the setup's own certificate list when the system's fails; never unchecked: not pinned)
+        with open_url(req, timeout) as r:
             releases = json.loads(r.read().decode('utf-8'))
         best = None
         for rel in releases:

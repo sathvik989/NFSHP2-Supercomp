@@ -10,7 +10,7 @@ HERE = os.path.abspath(SPECPATH)
 datas = []
 for d, _, files in os.walk(os.path.join(HERE, 'portsetup')):
     for f in files:
-        if f.endswith(('.tsv', '.json', '.in')):
+        if f.endswith(('.tsv', '.json', '.in', '.pem')):  # (.pem: cacert.pem, download.py's own certificate list)
             rel = os.path.relpath(d, HERE)
             datas.append((os.path.join(d, f), rel))
 

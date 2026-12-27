@@ -224,6 +224,61 @@ def sha256_of(path, cancelled=lambda: False):
             h.update(b)
 
 
+# (2026-12-27, GitHub issue 3: "CERTIFICATE_VERIFY_FAILED ... certificate has expired" on a Windows 11 PC - the first downloads went
+# through, GitHub's archive host did not) the system's certificate list is tried first; when its check fails, the setup's own list
+# (cacert.pem beside this file: Mozilla's roots as curl ships them, https://curl.se/ca/cacert.pem, 2026-12-27); when that fails too
+# (antivirus that re-signs web traffic with a certificate of its own, an old or broken store), a download with a SHA-256 of its own
+# is fetched without the certificate check - its bytes are checked against that SHA-256 all the same, so a changed file is refused.
+_TLS = {'mode': 'system'}  # 'system' -> 'bundle' -> 'unchecked' (pinned downloads only); kept for the rest of the run
+
+
+def _bundle_context():
+    import ssl
+    here = os.path.dirname(os.path.abspath(__file__))
+    for p in (os.path.join(here, 'cacert.pem'), os.path.join(getattr(sys, '_MEIPASS', here), 'portsetup', 'cacert.pem')):
+        if os.path.isfile(p):
+            return ssl.create_default_context(cafile=p)
+    return None
+
+
+def _cert_failure(e):
+    import ssl
+    r = getattr(e, 'reason', e)
+    return isinstance(r, ssl.SSLCertVerificationError) or 'CERTIFICATE_VERIFY_FAILED' in str(e)
+
+
+def open_url(req, timeout, log=None, pinned=False):
+    """urlopen with the fallbacks above. pinned: the caller checks the bytes against a SHA-256 (only then 'unchecked')."""
+    import ssl
+    while True:
+        mode = _TLS['mode']
+        if mode == 'system':
+            ctx = None
+        elif mode == 'bundle':
+            ctx = _bundle_context()
+        else:
+            ctx = ssl.create_default_context()
+            ctx.check_hostname = False
+            ctx.verify_mode = ssl.CERT_NONE
+        try:
+            return urllib.request.urlopen(req, timeout=timeout, context=ctx)
+        except (urllib.error.URLError, OSError) as e:
+            if not _cert_failure(e):
+                raise
+            if mode == 'system' and _bundle_context() is not None:
+                _TLS['mode'] = 'bundle'
+                if log:
+                    log('The system\'s certificate check failed (%s); using the setup\'s own certificate list' % getattr(e, 'reason', e))
+                continue
+            if mode in ('system', 'bundle') and pinned:
+                _TLS['mode'] = 'unchecked'
+                if log:
+                    log('The certificate check failed again (%s): this download goes without it; its SHA-256 is still checked'
+                        % getattr(e, 'reason', e))
+                continue
+            raise
+
+
 def fetch(it, folder, log, progress, cancelled, check=True):
     """Downloads it.url into folder (resuming a .part); checks size and SHA-256 when check. Returns the file's path."""
     os.makedirs(folder, exist_ok=True)
@@ -242,7 +297,7 @@ def fetch(it, folder, log, progress, cancelled, check=True):
         if have:
             req.add_header('Range', 'bytes=%d-' % have)
         try:
-            with urllib.request.urlopen(req, timeout=60) as r:
+            with open_url(req, 60, log, pinned=check and bool(it.sha256)) as r:
                 if have and r.status != 206:      # the server ignored the range: start again
                     have = 0
                 total = have + int(r.headers.get('Content-Length') or 0) or it.size or 0
