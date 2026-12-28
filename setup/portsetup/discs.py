@@ -35,6 +35,9 @@ BY_SHA1 = {row[3]: row for row in KNOWN}
 # (the lead, 2026-12-28: "they just need NFS HP2 disc, be whatever version") the game's disc of every region is the main one (regions.py)
 for _r in regions.REGIONS:
     BY_SHA1.setdefault(_r.sha1, ('main', _r.title, _r.boot, _r.sha1, KNOWN[0][4]))
+# (the lead, 2026-12-29) the US disc of the same game: the seven files taken from it (cars.FSR_CAR, FSR_BANKS) are byte for byte the EU disc's
+_US3 = 'a944a453826ab5cf84b6da56205ccf903a5f15fb'
+BY_SHA1[_US3] = ('cars_3', 'Disc SLUS-21290', 'SLUS_212.90', _US3, KNOWN[-1][4])
 REQUIRED = ('main',)
 
 # Which of our discs a boot program's ID belongs to (for a disc that is not the version needed).
@@ -351,6 +354,8 @@ def summary(discs):
             continue                    # either image of SCUS-97436 does (the beta with the mod's patch)
         if key == 'main':
             title += ' (or the same game from another region: SLES-50731, SLPM-67527, SLPM-65181)'
+        if key == 'cars_3':
+            title += ' (or SLUS-21290)'
         lines.append('%s: %s - not found' % (title, 'required' if key in REQUIRED else 'needed for Modern, ' + used))
     return lines
 

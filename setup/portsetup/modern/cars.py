@@ -410,7 +410,7 @@ def missing_discs(cfg):
     if not have['gt3']:
         out.append('disc PBPX-95503 (v1.10)')
     if not have['fsr']:
-        out.append('disc SLES-53639')
+        out.append('disc SLES-53639 (or SLUS-21290)')
     return out
 
 

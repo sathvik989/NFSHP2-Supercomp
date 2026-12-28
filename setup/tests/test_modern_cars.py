@@ -194,7 +194,7 @@ class Steps(unittest.TestCase):
         self.assertEqual(len(cars.missing_discs(self.cfg('main'))), 4)
         self.assertEqual(cars.missing_discs(self.cfg('main', 'cars_1', 'cars_2', 'cars_3', 'mod_patched')), [])
         gone = cars.missing_discs(self.cfg('main', 'cars_1', 'cars_2', 'mod_patched'))
-        self.assertEqual(gone, ['disc SLES-53639'])
+        self.assertEqual(gone, ['disc SLES-53639 (or SLUS-21290)'])
         self.assertIn("the mod's .xdelta", ' '.join(cars.missing_discs(self.cfg('main', 'cars_1', 'cars_2', 'cars_3',
                                                                                   'mod_base'))))
         with self.assertRaises(StepError) as e:

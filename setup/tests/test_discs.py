@@ -208,6 +208,13 @@ class Synthetic(unittest.TestCase):
                         found = [os.path.basename(d.path) for d in discs.scan(folder) if not d.path.endswith('.iso')]
                         self.assertEqual(found, [n + '.bin'])       # (no line for the .cue: its .bin is there)
 
+    def test_us_car_disc(self):
+        row = discs.BY_SHA1['a944a453826ab5cf84b6da56205ccf903a5f15fb']
+        self.assertEqual(row[:3], ('cars_3', 'Disc SLUS-21290', 'SLUS_212.90'))
+        self.assertEqual(discs.KNOWN[-1][0], 'cars_3')
+        ps2_iso(self.p('us.iso'), 'SLUS_212.90', b'another version')
+        self.assertIn('SLES_536.39', discs.identify(self.p('us.iso')).message)
+
     def test_cue_with_music(self):
         self.car_disc()
         self.raw('cd.iso', 'd (Track 1).bin')
