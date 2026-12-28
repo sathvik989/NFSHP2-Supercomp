@@ -18,6 +18,8 @@
 #include <vector>
 
 #ifndef _WIN32
+#include <fcntl.h>
+#include <unistd.h>
 extern char **environ;
 #endif
 
@@ -69,11 +71,15 @@ bool steam_deck() {
 #if defined(__linux__) && !defined(PS2_PLATFORM_PS5)
     if (const char *v = std::getenv("SteamDeck"); v && *v == '1') return true;
     char vendor[64] = {}, product[64] = {};
+    // (D13) not fopen: the program's own fopen (launch.cpp __wrap_fopen, a list of the files it opened) is not set up yet in a constructor
+    // of the first priority: every installed Linux game stopped here, "bad_array_new_length", before its start window
     const auto read = [](const char *path, char *to, std::size_t room) {
-        if (std::FILE *f = std::fopen(path, "r")) {
-            if (std::fgets(to, static_cast<int>(room), f)) to[std::strcspn(to, "\r\n")] = 0;
-            std::fclose(f);
-        }
+        const int fd = ::openat(AT_FDCWD, path, O_RDONLY | O_CLOEXEC);
+        if (fd < 0) return;
+        const ssize_t n = ::read(fd, to, room - 1);
+        ::close(fd);
+        to[n > 0 ? n : 0] = 0;
+        to[std::strcspn(to, "\r\n")] = 0;
     };
     read("/sys/class/dmi/id/sys_vendor", vendor, sizeof vendor);
     read("/sys/class/dmi/id/product_name", product, sizeof product);
