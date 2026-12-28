@@ -917,6 +917,7 @@ std::atomic<bool> g_edit_mode{false};
 // controller's buttons as pressed (ps2::host_buttons, before any filtering), and while the panel is open the game sees a
 // pad with nothing pressed (ps2::set_pad_capture)
 std::atomic<std::uint16_t> g_host_buttons{0};
+std::atomic<bool> g_host_ps_button{false};  // (host_ps_button)
 std::atomic<bool> g_pad_capture{false};
 std::atomic<std::uint16_t> g_pad_pass{0};  // (set_pad_capture)
 std::atomic<std::uint64_t> g_edit_pad{0x80808080ull << 16};
@@ -1049,7 +1050,7 @@ void poll_port(int port) {
         }
     }
     rumble(port);
-    if (port == 0 && source == 0) g_host_buttons.store(pressed);
+    if (port == 0 && source == 0) g_host_buttons.store(pressed), g_host_ps_button.store(pad && SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_GUIDE));
     if (port == 0 && source == 0 && g_pad_capture.load()) {
         fresh = 0;
         // (photo mode reads the sticks through ps2::edit_pad, as the editor)
@@ -1102,10 +1103,9 @@ void poll_port(int port) {
         combo = both;
         if (both) pressed &= static_cast<std::uint16_t>(~(kL3 | kR3));
     }
-    // R1 on the first controller: for now (the lead, 2026-11-09, a test binding) the problem report, as F9 (with its 2 s pad
-    // recording); before that the fog (F6 still does it) and the quick save (F5). The game does not see it. PS2_R1_SAVE=0
-    // gives R1 back to the game.
-    static const bool r1_save = [] { const char *v = std::getenv("PS2_R1_SAVE"); return !(v && *v == '0'); }();
+    // PS2_R1_SAVE=1: R1 on the first controller writes the problem report, as F9 (a test binding, 2026-11-09), and the game does not see
+    // it. Off since 2026-12-27 (the lead: "Yes, fix R1"): it was still on in the release, and players had no R1.
+    static const bool r1_save = [] { const char *v = std::getenv("PS2_R1_SAVE"); return v && *v && *v != '0'; }();
     if (r1_save && port == 0) {
         static bool held = false;
         if ((pressed & kR1) && !held) ps2::quick_request(ps2::QuickKey::report);
@@ -1452,7 +1452,7 @@ bool clock_pace() {
     }
     static Clock::time_point next{};
     // more sound waiting than the target: frames a little longer, so less is made, and the other way round
-    const double queued = g_pipe->queued_ms(), target = g_pipe->config().target_ms;
+    const double queued = g_pipe->queued_ms(), target = g_pipe->target_ms();
     const double trim = std::clamp((queued - target) / 100.0 * 0.0005, -0.0005, 0.0005);
     const double nominal = 1.0 / ps2::field_hz();  // (H141: 120 when the game port runs 120 fields a second)
     double seconds = (1.0 + trim) * nominal, nudge = 0.0;
@@ -1964,9 +1964,13 @@ void finish_audio() {
                      static_cast<double>(s.pushed) / 48000.0, wall, static_cast<unsigned long long>(s.dry), static_cast<double>(s.silence) / 48000.0,
                      static_cast<unsigned long long>(s.dropped));
         if (g_pipe->config().stretch)
+        {
             std::fprintf(stderr, "[audio] stretching: %.2f s of game sound played as %.2f s, %.2f s of that stretched (slowest tempo x%.2f; %.2f s at the limit of x%.1f, where it runs dry like without stretching)\n",
                          s.consumed / 48000.0, static_cast<double>(s.played) / 48000.0, static_cast<double>(s.stretched) / 48000.0, 1.0 / s.slowest,
                          static_cast<double>(s.at_cap) / 48000.0, g_pipe->config().max_ratio);
+            std::fprintf(stderr, "[audio] %.2f s of it clearly slower (under 0.95); the waiting sound's target %.0f ms now, %.0f at most; dips %.0f ms under the average, %.0f ms at most between two blocks\n",
+                         static_cast<double>(s.slowed) / 48000.0, g_pipe->target_ms(), s.target_top, s.dip_top, s.block_gap_top);
+        }
         else
             std::fprintf(stderr, "[audio] stretching is off (PS2_AUDIO_STRETCH=0)\n");
         g_pushlog.write();
@@ -2174,6 +2178,7 @@ bool open_window(bool fullscreen) {
     config.stretch = stretch != "0";
     config.steer = ps2::os::env("PS2_AUDIO_STEER") != "0";  // (H125 step 3, stretch.hpp)
     if (const double limit = std::atof(stretch_max.c_str()); limit >= 1.5 && limit <= 20.0) config.max_ratio = limit;
+    if (ps2::os::env("PS2_AUDIO_TARGET_MAX") == "0") config.target_max_ms = 0.0;  // (D5) =0: the target fixed at 60 ms, as before
     g_pipe_config = &config;
     want.callback = audio_callback;
     g_want = want;
@@ -2977,6 +2982,7 @@ void set_editor_session(bool on) {
 }
 std::uint64_t edit_pad() { return g_edit_pad.load(); }
 std::uint16_t host_buttons() { return g_host_buttons.load(); }
+bool host_ps_button() { return g_host_ps_button.load(); }
 void set_pad_capture(bool on, std::uint16_t pass) { g_pad_pass.store(pass), g_pad_capture.store(on); }
 bool photo_key_take() { return g_photo_key.exchange(false); }
 bool free_cam_mode() { return g_free_cam_mode.load(); }

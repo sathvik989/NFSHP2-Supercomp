@@ -418,6 +418,18 @@ bool request_pursuit(ps2::Cpu &c) {
 
 // bool tPursuit::IsChasedCarStoppable(tPursuit *): a human cop's pursuit's, with its cop
 bool is_chased_car_stoppable(ps2::Cpu &c) {
+    // NFS_COP_ARREST_AT=<frame> (tests: GitHub issue 18): from that frame on the first player's car, once chased, is stoppable where it is:
+    // the game's own arrest follows (CreatePullover), whatever the police car's distance
+    static const std::uint64_t arrest_at = [] { const char *e = std::getenv("NFS_COP_ARREST_AT"); return e ? std::strtoull(e, nullptr, 10) : 0ull; }();
+    if (arrest_at && ps2::frame_count() >= arrest_at) {
+        static bool told = false;
+        const std::uint32_t player = ps2::ld32(native::players::by_index()), its = player ? ps2::ld32(player + 4u) : 0u;
+        if (its && ps2::ld32(c.r[4].w[0] + kPursuitChasedCar) == its) {
+            if (!told) told = true, std::fprintf(stderr, "[cops4] frame %llu: the first player's car stopped by the police (NFS_COP_ARREST_AT)\n", static_cast<unsigned long long>(ps2::frame_count()));
+            c.r[2].sd[0] = 1;
+            return true;
+        }
+    }
     if (g_reentry || !active()) return false;
     const Cop *self = cop_of_pursuit(c.r[4].w[0]);
     if (!self) return false;

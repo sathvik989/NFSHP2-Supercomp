@@ -560,6 +560,26 @@ bool mixes() {
 }
 
 void mix_ai_cops() {
+    // (2026-12-27, tests: GitHub issue 2 "the police 911 Turbo does not move") NFS_COP_FORCE=<car type of kPoliceCars>: every AI cop
+    // of the race is that police car, whatever EA's type was. Unset: nothing
+    static const std::int32_t force = [] { const char *e = std::getenv("NFS_COP_FORCE"); return e && *e ? std::atoi(e) : -1; }();
+    if (force >= 0 && native::modern_mode::on()) {
+        const PoliceCar *pc = nullptr;
+        static PoliceCar ea{0, "EA", 0, 1, 0.0f, 0};  // (EA's own police types, 32 LAMBOCOP / 33 CORVETTECOP ...: skin 1)
+        if (force < 64) ea.type = force, pc = &ea;
+        for (const PoliceCar &p : kPoliceCars) if (p.type == force) pc = &p;
+        const std::uint32_t table = ps2::ld32(game::TheRaceParameters + 0x304u);
+        const std::int32_t count = static_cast<std::int32_t>(ps2::ld32(game::TheRaceParameters + 0x308u));
+        for (std::int32_t i = 0; pc && table && i < count && i < 64; ++i) {
+            const std::uint32_t d = table + static_cast<std::uint32_t>(i) * 0x18u;
+            if (ps2::ld32(d + 8u) != 4u) continue;
+            std::fprintf(stderr, "[cop skin] NFS_COP_FORCE: AI cop %d drives car %d (%s police) in place of car %d\n", i, pc->type, pc->car,
+                         static_cast<int>(ps2::ld32(d + 0xCu)));
+            ps2::st32(d + 0xCu, static_cast<std::uint32_t>(pc->type));
+            ps2::st8(d + 0x11u, pc->skin);
+        }
+        return;
+    }
     if (!mixes()) return;
     static const bool all = [] { const char *e = std::getenv("NFS_COP_MIX"); return e && std::strcmp(e, "all") == 0; }();
     const std::uint32_t table = ps2::ld32(game::TheRaceParameters + 0x304u);  // pDriverInfoTable, NumDriverInfo
@@ -604,7 +624,7 @@ bool reset_max_throttle_accel(ps2::Cpu &c) {
     for (const PoliceCar &pc : kPoliceCars)
         if (pc.type == type) {
             ps2::st32(mover + 0x3Cu, std::bit_cast<std::uint32_t>(pc.throttle));  // fMaxThrottleAccel
-            if (const std::uint32_t driver = ps2::ld32(car + 0x2Cu); driver && ps2::ld32(car + 0x30u) == mover)  // Car.pCarDriver, pCarMover
+            if (const std::uint32_t driver = ps2::ld32(car + 0x28u); driver && ps2::ld32(car + 0x30u) == mover)  // Car.pCarController (the CopDriver; +0x2C pCarDriver is its inner NullDriver: H165), pCarMover
                 if (static_cast<std::int32_t>(ps2::ld32(driver + 0x48u)) != pc.cop_class) ps2::st32(driver + 0x48u, static_cast<std::uint32_t>(pc.cop_class));
             return true;
         }

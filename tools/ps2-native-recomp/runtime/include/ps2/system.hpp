@@ -85,6 +85,10 @@ struct Options {
 };
 
 extern Options g_options;
+// (H171) a run that cannot go on, with words for the player (a disc image that cannot be read, a data file that is not there, the
+// graphics device lost): the text goes into the log, a window run shows it in a message box (g_options.fatal_message), the run's
+// report is finished (on_exit) and the process ends with code 3. Any thread; a second caller waits for the first one's end.
+[[noreturn]] void fatal(const std::string &text);
 // the shown picture's width / height: g_options.aspect, else 16:9 with widescreen, else 4:3
 inline float screen_aspect() { return g_options.aspect > 0.0f ? g_options.aspect : g_options.widescreen ? 16.0f / 9.0f : 4.0f / 3.0f; }
 

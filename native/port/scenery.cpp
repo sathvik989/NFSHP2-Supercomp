@@ -689,6 +689,12 @@ constexpr std::uint32_t kGrandFirst = 0x824, kGrandCurrent = 0x828, kGrandTop = 
 
 int scenery_threads() {
     static const int n = [] {
+#if !(defined(__AVX2__) || defined(__aarch64__))
+        // (H168, 2026-12-28, GitHub issues 1 / 16: "the map doesn't render" on a PC without AVX2) the walkers' pure_draw needs ps2::fp4
+        // and is empty without it: they visited every piece and recorded none, so no scenery was drawn. Without fp4 the game's own
+        // DoCulling does it (as mode() above already says).
+        return 0;
+#endif
         const char *v = std::getenv("NFS_SCENERY_THREADS");
         // (H132, the master 2026-12-10) 3 walkers by default when the list draws the pictures (NFS_NATIVE_LIST=1 / all); else 0
         const char *list = std::getenv("NFS_NATIVE_LIST");
@@ -826,7 +832,7 @@ void pure_draw(std::uint32_t self, std::int32_t number, std::uint32_t info, std:
     r.lift = (static_cast<std::uint32_t>(rd16s(inst + 0x0E)) & rd32(info + kInfoExclude) & 0x100u) != 0;
     w.records.push_back(r);
 #else
-    (void)self, (void)number, (void)info, (void)vis, (void)clip, (void)w;  // (never called: mode() is off without fp4)
+    (void)self, (void)number, (void)info, (void)vis, (void)clip, (void)w;  // (never called: scenery_threads() is 0 without fp4)
 #endif
 }
 
@@ -1098,6 +1104,19 @@ void do_culling(ps2::Cpu &c, std::uint32_t grand, bool parallel) {
             pool().run(walks);
             g_cull_timing.walls += std::chrono::duration<double>(std::chrono::steady_clock::now() - w0).count();
             for (const Walk &w : walks) g_cull_timing.summed += w.seconds;
+            // (H169, the self-check: DEV_TOOLKIT_PLAN.md 5) once, over the first 300 frames with something to walk: do the walkers record
+            // anything? v0.1.4 without AVX2 recorded nothing (no world drawn, H168) and no line of the log said so.
+            static int checked = 0;
+            static std::size_t sections = 0, pieces = 0;
+            if (checked < 300 && !walks.empty()) {
+                sections += walks.size();
+                for (const Walk &w : walks) pieces += w.records.size();
+                if (++checked == 300) {
+                    std::fprintf(stderr, "[self-check] scenery: %d walker threads, %.1f sections walked and %.1f pieces recorded a frame (frame %llu)\n", scenery_threads(),
+                                 static_cast<double>(sections) / 300.0, static_cast<double>(pieces) / 300.0, static_cast<unsigned long long>(ps2::frame_count()));
+                    if (!pieces) std::fprintf(stderr, "[self-check] ERROR scenery: the walkers recorded no piece in 300 frames - no world is drawn\n");
+                }
+            }
         }
         // D: the commit, in DoCulling / CullView order
         const auto d0 = std::chrono::steady_clock::now();
@@ -1262,7 +1281,16 @@ std::string cull_check_summary() {
 bool do_culling_hook(ps2::Cpu &c) {
     native::views4::before_culling(c, c.r[4].w[0]);  // H109: players 3 / 4's views culled with the others
     if (coupling_skip("culling")) return true;  // H132 experiment (coupling_probe.cpp)
-    if (scenery_threads() <= 0) return false;
+    if (scenery_threads() <= 0) {
+        static bool said = false;
+        if (!said) said = true, std::fprintf(stderr, "[self-check] scenery: the game's own culling (no walker threads%s)\n",
+#if defined(__AVX2__) || defined(__aarch64__)
+                                             "");
+#else
+                                             ": this build has no AVX2 code");
+#endif
+        return false;
+    }
     const std::uint32_t grand = c.r[4].w[0], ra = c.r[31].w[0];
     const ps2::NoUnwind hold;
     const Preserved entry(c);

@@ -22,7 +22,19 @@
 //   left stick move, right stick look, L2 / R2 down / up, L3 the speed (slow, normal, fast)
 //   D-pad left / right roll, up / down the field of view (narrower / wider)
 //   cross the screenshot (ps2::QuickKey::screenshot, PS2_SCREENSHOT_DIR), our help line off 0.15 s before it, 0.4 s after
-//   triangle the help line on / off; circle back to the pause menu (the race camera back)
+//   circle the help line on / off; triangle back to the pause menu (the race camera back) - as the game's own menus (the lead,
+//   2026-12-28: "photo mode exits by circle and not triangle, it is inconsistent with the game"; circle is the game's Help)
+//   select the next view, for a before / after (the lead, 2026-12-25, for the release's video): as set (the player's own
+//   shape and ray tracing), ORIGINAL (4:3, the PS2's 512 x 448 pixels, ray tracing off), TODAY at 4:3, 16:9, 21:9 and 32:9
+//   (the window keeps its size: the picture boxed in it), ORIGINAL | TODAY (16:9, the left half at the PS2's pixels - one
+//   picture, so both halves have the same ray tracing), then as set again
+//   Leaving photo mode puts the player's own shape back. Display only (port::set_aspect, ps2::set_compare_look, the live
+//   ray tracing switch)
+// THE PS BUTTON (the Xbox / Guide one; ps2::host_ps_button), everywhere in Modern mode (the lead, 2026-12-25: "not just photo
+// mode"; then "cant it just change the car?"; then "map this RT only split screen to the ps button"): the cars' reflections
+// traced -> the game's own -> SPLIT (the game's left of the picture's middle, traced right of it, a thin line between:
+// set_reflect_split, compare look 3) -> traced. Live, the Graphics menu's Reflections row's switch (not written to its
+// settings); the world's traced light left as it is. Nothing in ORIGINAL (all ray tracing off there).
 // The eye stays within 25 units of the car and above the scenery under it (the editor's pick: reads only). F3 (a test key)
 // opens it outside the pause menu too: then the world is paused (TweakerPauseWorld) and the sounds muted for it.
 //
@@ -32,7 +44,7 @@
 // the view the game culls the scenery for and the sound listener (free_cam.cpp): never in a check.
 //
 // NFS_PHOTO_SCRIPT="<frame>[-<frame>]:<what>[=<value>] ..." (test runs without a controller): `enter` (as F3), buttons
-// (cross circle triangle l3 up down left right l2 r2) held over those frames (one frame: two), sticks lx ly rx ry =
+// (cross circle triangle l3 up down left right l2 r2 select ps) held over those frames (one frame: two), sticks lx ly rx ry =
 // 0..255 (128 centre) over those frames; `freecam` (as F10), the free cam's keys w a s d q e. NFS_PHOTO_LOG=1: the pause
 // menu's items in their order when it is built.
 
@@ -46,7 +58,9 @@
 #include "modern_memory.hpp"
 #include "modern_mode.hpp"
 #include "players.hpp"
+#include "release_build.hpp"
 #include "track_editor.hpp"
+#include "port/widescreen.hpp"
 
 #include "game/game.hpp"
 #include "guest_types.hpp"
@@ -55,6 +69,7 @@
 #include "ps2/memory.hpp"
 #include "ps2/native.hpp"
 #include "ps2/system.hpp"
+#include "ps2/video.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -235,7 +250,7 @@ void add_item(ps2::Cpu &c) {
 // ---- photo mode and the debug free cam ----
 
 constexpr std::uint16_t kL3 = 1u << 1, kUp = 1u << 4, kRight = 1u << 5, kDown = 1u << 6, kLeft = 1u << 7, kL2 = 1u << 8, kR2 = 1u << 9;
-constexpr std::uint16_t kTriangle = 1u << 12, kCircle = 1u << 13, kCross = 1u << 14;
+constexpr std::uint16_t kTriangle = 1u << 12, kCircle = 1u << 13, kCross = 1u << 14, kSelect = 1u << 0;
 constexpr float kRange = 25.0f, kClearance = 0.4f;  // around the car; above the ground
 constexpr float kRollRate = 1.0f, kFovRate = 30.0f;  // radians / s, degrees / s
 constexpr float kSpeeds[3] = {0.25f, 1.0f, 3.0f};
@@ -252,6 +267,30 @@ bool g_shot_asked = true;
 std::uint16_t g_held = 0;
 bool g_follow = false;
 float g_car_last[3] = {};
+
+// Select's views (above): aspect 0 the player's own; look ps2::set_compare_look's; original: ray tracing off
+struct View {
+    const char *name;
+    float aspect;
+    std::uint32_t look;
+    bool original;
+};
+constexpr View kViews[] = {{"AS SET", 0.0f, 0, false},           {"ORIGINAL", 4.0f / 3, 1, true},     {"TODAY 4:3", 4.0f / 3, 0, false},
+                           {"TODAY 16:9", 16.0f / 9, 0, false},  {"TODAY 21:9", 64.0f / 27, 0, false}, {"TODAY 32:9", 32.0f / 9, 0, false},
+                           {"ORIGINAL | TODAY", 16.0f / 9, 2, false}};
+constexpr int kViewCount = static_cast<int>(sizeof kViews / sizeof kViews[0]);
+int g_view = 0;
+float g_own_aspect = 0.0f;  // (at photo mode's start)
+bool g_rt = false;  // the views' ray tracing: at photo mode's start what the run has
+bool g_split = false;  // the PS button's SPLIT (above)
+std::uint32_t view_look() { return g_mode == Mode::photo ? kViews[g_view].look : 0u; }
+void show_view(int v) {
+    const View &w = kViews[v];
+    native::port::set_aspect(w.aspect > 0.0f ? w.aspect : g_own_aspect);
+    ps2::set_compare_look(w.look != 0 || !g_split ? w.look : 3u);  // (the split's line where the view draws none of its own)
+    native::set_live("NFS_RT", g_rt && !w.original);  // (false without ray tracing in this run: nothing to change)
+    std::fprintf(stderr, "[photo] view %s\n", w.name);
+}
 
 // NFS_PHOTO_SCRIPT (above)
 struct Step {
@@ -327,6 +366,7 @@ void start_photo(ps2::Cpu &c, std::uint32_t player) {
     free_cam::enter(c, player, o, eye, look);
     ps2::set_pad_capture(true);
     g_mode = Mode::photo;
+    g_view = 0, g_own_aspect = ps2::screen_aspect(), g_rt = native::rt_traced_live();
     g_help = true, g_speed = 1, g_shot_asked = true, g_held = 0xFFFF;  // (what is down now - the cross that picked it - is not a press)
     std::fprintf(stderr, "[photo] photo mode on (%s)\n", menu ? "from the pause menu" : "F3");
 }
@@ -334,7 +374,11 @@ void start_photo(ps2::Cpu &c, std::uint32_t player) {
 void stop(ps2::Cpu &c) {
     if (g_mode == Mode::off) return;
     free_cam::leave(c);
-    if (g_mode == Mode::photo) g_releasing = true;  // (the capture ends once every button is up)
+    if (g_mode == Mode::photo) {
+        g_releasing = true;  // (the capture ends once every button is up)
+        if (g_view != 0) show_view(0);
+        g_view = 0;
+    }
     if (g_mode == Mode::debug) ps2::set_free_cam_mode(false);
     g_mode = Mode::off;
     std::fprintf(stderr, "[photo] the free camera off\n");
@@ -344,7 +388,8 @@ void tick_photo(std::uint32_t player) {
     std::uint16_t now = ps2::host_buttons();
     std::uint64_t pad = ps2::edit_pad();
     const std::pair<const char *, std::uint16_t> names[] = {{"cross", kCross}, {"circle", kCircle}, {"triangle", kTriangle}, {"l3", kL3}, {"up", kUp},
-                                                           {"down", kDown}, {"left", kLeft}, {"right", kRight}, {"l2", kL2}, {"r2", kR2}};
+                                                           {"down", kDown}, {"left", kLeft}, {"right", kRight}, {"l2", kL2}, {"r2", kR2},
+                                                           {"select", kSelect}};
     for (const auto &[n, bit] : names)
         if (scripted(n)) now = static_cast<std::uint16_t>(now | bit);
     const std::pair<const char *, int> axes[] = {{"lx", 16}, {"ly", 24}, {"rx", 32}, {"ry", 40}};
@@ -358,7 +403,8 @@ void tick_photo(std::uint32_t player) {
     const float dt = last == Clock::time_point{} ? 0.0f : std::clamp(std::chrono::duration<float>(t - last).count(), 0.0f, 0.1f);
     last = t;
     if (pressed & kL3) g_speed = (g_speed + 1) % 3;
-    if (pressed & kTriangle) g_help = !g_help;
+    if (pressed & kCircle) g_help = !g_help;
+    if ((pressed & kSelect) && !native::release_build()) show_view(g_view = (g_view + 1) % kViewCount);  // (cut E1 / E2, RELEASE_CUTS.md: the video's views not in the release)
     const bool shooting = t < g_shot_end;
     if ((pressed & kCross) && !shooting) {
         g_shot_at = t + std::chrono::milliseconds(150), g_shot_end = t + std::chrono::milliseconds(550);
@@ -385,9 +431,12 @@ void tick_photo(std::uint32_t player) {
     free_cam::set(eye, look);
     // the screenshot: our line off from the press (nothing of ours in the picture)
     if (!g_shot_asked && t >= g_shot_at) g_shot_asked = true, ps2::quick_request(ps2::QuickKey::screenshot);
-    char line[200];
-    std::snprintf(line, sizeof line, "L STICK MOVE  R STICK LOOK  L2 R2 DOWN UP  L3 SPEED %s  DPAD ROLL ZOOM %.0f  X PHOTO  TRIANGLE HIDE  O BACK",
-                  g_speed == 0 ? "SLOW" : g_speed == 1 ? "NORMAL" : "FAST", static_cast<double>(free_cam::fov()));
+    char line[240];
+    if (native::release_build())  // (cuts E1 - E3: no views, no PS button in the release)
+        std::snprintf(line, sizeof line, "L STICK MOVE  R STICK LOOK  L2 R2 DOWN UP  L3 SPEED %s  DPAD ROLL ZOOM %.0f  X PHOTO  O HIDE  TRIANGLE BACK",
+                      g_speed == 0 ? "SLOW" : g_speed == 1 ? "NORMAL" : "FAST", static_cast<double>(free_cam::fov()));
+    else std::snprintf(line, sizeof line, "SELECT %s  PS REFLECTIONS %s  L STICK MOVE  R STICK LOOK  L2 R2 DOWN UP  L3 SPEED %s  DPAD ROLL ZOOM %.0f  X PHOTO  O HIDE  TRIANGLE BACK",
+                  kViews[g_view].name, g_split ? "SPLIT" : native::rt_reflect_live() ? "ON" : "OFF", g_speed == 0 ? "SLOW" : g_speed == 1 ? "NORMAL" : "FAST", static_cast<double>(free_cam::fov()));
     set_help(g_help && t >= g_shot_end ? line : "");
 }
 
@@ -628,8 +677,29 @@ void pause_callback(ps2::Cpu &c) {
     if (d && guest::rd<std::uint32_t>(d) == g_item_hash && one_player()) g_want = true;
 }
 
+// the PS button (above), every tick in menus and races
+void ps_button() {
+    if (native::release_build()) return;  // (cut E3, RELEASE_CUTS.md: the video's reflection switch not in the release)
+    static bool held = true;  // (down at the start: not a press)
+    const bool ps = ps2::host_ps_button() || scripted("ps");
+    if (ps && !held && !(g_mode == Mode::photo && kViews[g_view].original)) {
+        // traced -> the game's -> split -> traced
+        const bool traced = native::rt_reflect_live();
+        const bool on = g_split || !traced, split = !g_split && !traced;
+        if (native::set_live("NFS_RT_REFLECT", on)) {
+            g_split = split;
+            native::set_reflect_split(split);
+            const std::uint32_t look = view_look();
+            ps2::set_compare_look(look != 0 || !split ? look : 3u);
+            std::fprintf(stderr, "[photo] the cars' reflections %s (the PS button)\n", split ? "split: the game's | traced" : on ? "traced" : "the game's");
+        } else std::fprintf(stderr, "[photo] the PS button: no ray tracing in this run\n");
+    }
+    held = ps;
+}
+
 void tick(ps2::Cpu &c) {
     if (!native::modern_mode::on()) return;
+    ps_button();
     if (g_releasing && !ps2::host_buttons()) g_releasing = false, ps2::set_pad_capture(false);
     const std::uint32_t player = guest::rd<std::uint32_t>(native::players::by_index());
     const bool in_race = player && guest::rd<std::uint32_t>(player + 4);
@@ -660,7 +730,7 @@ void tick(ps2::Cpu &c) {
         return;
     }
     if (g_mode == Mode::photo) {
-        if ((ps2::host_buttons() | (scripted("circle") ? kCircle : 0)) & kCircle & ~g_held) {
+        if ((ps2::host_buttons() | (scripted("triangle") ? kTriangle : 0)) & kTriangle & ~g_held) {
             stop(c);
             set_help("");
             return;

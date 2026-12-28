@@ -115,6 +115,20 @@ void hook_frame_close();  // native.cpp: the frame's hook times (PS2_HOOK_PROFIL
 Cpu g_cpu;
 Options g_options;
 
+void fatal(const std::string &text) {
+    static std::atomic<bool> once{false};
+    if (once.exchange(true))
+        for (;;) std::this_thread::sleep_for(std::chrono::seconds(1));
+    std::string line = text;
+    for (char &c : line)
+        if (c == '\n') c = ' ';
+    std::fprintf(stderr, "[fatal] %s\n", line.c_str());
+    std::fflush(stderr);
+    if (g_options.fatal_message) g_options.fatal_message("Need For Speed Hot Pursuit 2", text);  // (the host: the box, the report, the end)
+    if (g_options.on_exit) g_options.on_exit();
+    std::_Exit(3);
+}
+
 // What the game's controller port gets: the pad state of one port as the host tells it. The host (window thread) writes g_pad_in at any
 // time; the emulation takes it over once per frame (latch_pads), so a run is the same however the host's timing falls. The recording
 // (quick_keys.inc) notes what was taken over.
@@ -211,6 +225,7 @@ std::string g_state_path;
 void (*g_state_complete)(bool, bool) = nullptr;
 
 std::atomic<std::uint32_t> g_video_options{0};
+std::atomic<std::uint32_t> g_compare_look{0};  // (set_compare_look)
 
 std::uint64_t next_event_time() {
     std::uint64_t t = UINT64_MAX;
@@ -813,6 +828,8 @@ bool request_state_operation(bool loading, const char *path, void (*complete)(bo
 
 void set_video_options(std::uint32_t options) { g_video_options.store(options, std::memory_order_relaxed); }
 std::uint32_t video_options() { return g_video_options.load(std::memory_order_relaxed); }
+void set_compare_look(std::uint32_t look) { g_compare_look.store(look & 3u, std::memory_order_relaxed); }
+std::uint32_t compare_look() { return g_compare_look.load(std::memory_order_relaxed); }
 
 namespace {
 

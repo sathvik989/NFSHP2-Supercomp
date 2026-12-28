@@ -215,6 +215,26 @@ Worker &worker() {
     return w;
 }
 
+// (H167) The small files the running game keeps adding to - the pad recording, states/hitches.log - are written by a worker of
+// their own (the one above is the busy one: a 150 MB report), never by the thread that makes them: on a disk that stands still (the
+// Steam Deck's SD card under ten reports, GitHub issue 2) an fflush on the emulation thread stopped the game until the disk came
+// back. The text waits in memory in its order, so the files are the same bytes; what waits is bounded (kRecWaiting, kHitchWaiting):
+// past it a recording ends and hitch lines are dropped and counted - the game never waits. PS2_DISK_WORKER=0: written in place, as
+// before (the check that the files are the same).
+Worker &disk() {
+    static Worker w;
+    return w;
+}
+bool disk_in_place() {
+    static const bool v = [] { const char *e = std::getenv("PS2_DISK_WORKER"); return e && *e == '0'; }();
+    return v;
+}
+void disk_post(std::function<void()> job, const char *what) {
+    if (disk_in_place()) job();
+    else disk().post(std::move(job), what);
+}
+constexpr std::size_t kRecWaiting = 8u << 20, kHitchWaiting = 1u << 20;  // bytes of text not yet on the disk
+
 // The machine can only be written out between two interrupt handlers of the game (state.cpp in kernel.cpp says so). A frame boundary
 // is that almost always; when it is not, the key is tried again at the next frame, for a second.
 constexpr int kTries = 60;
@@ -317,9 +337,14 @@ std::uint64_t frame_digest() {
     return mix(d, g_frames);
 }
 
+struct RecFile {
+    std::FILE *f = nullptr;  // the disk worker's alone (opened, written and closed by its jobs, in their order)
+};
 struct Recorder {
-    std::FILE *file = nullptr;
+    std::shared_ptr<RecFile> file;  // set: recording (H167: the file itself belongs to the disk worker)
     std::string buffer;
+    std::string all;  // everything handed to the worker so far: a report takes the recording from here, not from the disk
+    std::shared_ptr<std::atomic<std::size_t>> waiting = std::make_shared<std::atomic<std::size_t>>(0);  // bytes the worker still holds
     fs::path path;
     fs::path state;  // the quick save it began from, empty for the power-on
     PadSample last[2];
@@ -372,18 +397,41 @@ void rec_flush() {
     if (!g_rec.file) return;
     const cost::Timer timed(cost::kRecFlush);  // the stutter log (H68)
     const live::Scope live_scope(live::kRecording);  // PS2_LIVE_LOG
-    if (!g_rec.buffer.empty()) std::fwrite(g_rec.buffer.data(), 1, g_rec.buffer.size(), g_rec.file);
-    g_rec.buffer.clear();
-    std::fflush(g_rec.file);
     g_rec.unflushed = 0;
+    g_rec.all += g_rec.buffer;
+    g_rec.waiting->fetch_add(g_rec.buffer.size(), std::memory_order_relaxed);
+    disk_post([file = g_rec.file, waiting = g_rec.waiting, text = std::move(g_rec.buffer)]() {
+        if (file->f) {
+            if (!text.empty()) std::fwrite(text.data(), 1, text.size(), file->f);
+            std::fflush(file->f);
+        }
+        waiting->fetch_sub(text.size(), std::memory_order_relaxed);
+    }, "the pad recording");
+    g_rec.buffer.clear();
+    // the disk has not taken the recording for a long time: it ends here (in memory it would only grow), said once
+    if (g_rec.waiting->load(std::memory_order_relaxed) > kRecWaiting) {
+        std::fprintf(stderr, "[replay] the recording %s ends at frame %llu: the disk has not taken %zu KB of it\n", os::utf8(g_rec.path).c_str(),
+                     static_cast<unsigned long long>(g_rec.last_frame), g_rec.waiting->load(std::memory_order_relaxed) >> 10);
+        disk_post([file = g_rec.file]() {
+            if (file->f) std::fclose(file->f);
+            file->f = nullptr;
+        }, "the pad recording's end");
+        g_rec.file.reset();
+        g_rec.all.clear();
+    }
 }
 
 void record_stop() {
     if (!g_rec.file) return;
     g_rec.buffer += "e " + std::to_string(g_rec.last_frame) + "\n";
     rec_flush();
-    std::fclose(g_rec.file);
-    g_rec.file = nullptr;
+    if (!g_rec.file) return;  // (ended by rec_flush: the disk stood too long)
+    disk_post([file = g_rec.file]() {
+        if (file->f) std::fclose(file->f);
+        file->f = nullptr;
+    }, "the pad recording's end");
+    g_rec.file.reset();
+    g_rec.all.clear();
 }
 
 // Where the memory card of a recording is. The card is part of what the game sees (it reads it at the start and at every save), so a
@@ -396,13 +444,14 @@ void record_start(const fs::path &file, const fs::path &state, CardAt card_at) {
     record_stop();
     g_report_tail_until = 0;  // a quick save or load during F9's recording ends it; F9 sets it again after this
     notes_finish();
-    std::error_code error;
-    fs::create_directories(file.parent_path(), error);
-    g_rec.file = os::open(os::utf8(file), "wb");
-    if (!g_rec.file) {
-        std::fprintf(stderr, "[replay] cannot write the recording %s\n", os::utf8(file).c_str());
-        return;
-    }
+    g_rec.file = std::make_shared<RecFile>();
+    g_rec.all.clear();
+    disk_post([rec = g_rec.file, file]() {
+        std::error_code error;
+        fs::create_directories(file.parent_path(), error);
+        rec->f = os::open(os::utf8(file), "wb");
+        if (!rec->f) std::fprintf(stderr, "[replay] cannot write the recording %s\n", os::utf8(file).c_str());
+    }, "a pad recording's start");
     g_rec.path = file;
     g_rec.state = state;
     g_rec.first = true;
@@ -1039,6 +1088,24 @@ std::string report_info(bool emergency, const fs::path &dir, bool has_state, boo
     return t;
 }
 
+// One report at a time: from the key until the worker has written it. Each is 155 to 310 MB: ten in a row on a Steam Deck's SD card jammed
+// the disk, and the game with it.
+std::atomic<bool> g_report_busy{false};
+
+// F9: false when the report before is still being written
+bool ask_report() {
+    if (g_report_busy.exchange(true)) {
+        notice(0, "The last report is still being written");
+        return false;
+    }
+    {
+        std::lock_guard<std::mutex> hold(g_shot_lock);
+        g_shot_done = false;
+    }
+    g_shot_wanted = true;
+    return true;
+}
+
 void report(bool emergency) {
     std::vector<std::uint8_t> state;
     bool has_state = false;
@@ -1060,6 +1127,7 @@ void report(bool emergency) {
     fs::create_directories(dir, error);
     if (error) {
         notice(4, "Could not write the report: no folder " + os::utf8(dir));
+        g_report_busy = false;
         return;
     }
     std::vector<std::uint8_t> card;
@@ -1078,9 +1146,8 @@ void report(bool emergency) {
     fs::path inputs_state, inputs_card;
     if (!emergency && g_rec.file) {
         rec_flush();
-        std::vector<std::uint8_t> bytes;
-        if (read_whole(g_rec.path, bytes)) {
-            inputs.assign(bytes.begin(), bytes.end());
+        if (g_rec.file) {  // (H167: from memory - the file may not be on the disk yet, and the game thread does not read the disk for it)
+            inputs = g_rec.all;
             inputs += "e " + std::to_string(g_rec.last_frame) + "\n";
             inputs_state = g_rec.state;
             inputs_card = with_suffix(g_rec.path, ".ps2");  // the recording's own card copy, if it has one (header line "card file")
@@ -1099,6 +1166,9 @@ void report(bool emergency) {
     const std::string info_text = report_info(emergency, dir, has_state, has_card, state.size());
     worker().post([dir, state = std::move(state), card = std::move(card), pixels = std::move(pixels), w, h, log, info_text, has_state, has_card, has_picture, picture_later, picture_why,
                    inputs = std::move(inputs), inputs_state, inputs_card]() mutable {
+        struct Written {
+            ~Written() { g_report_busy = false; }
+        } written;
         bool picture = has_picture;
         if (picture_later) picture = take_picture(pixels, w, h, false, 3000, &picture_why) && w && h;
         if (!picture) std::fprintf(stderr, "[keys] the report has no picture: %s\n", picture_why.c_str());
@@ -1175,13 +1245,7 @@ bool vblank_tick() {
                 std::this_thread::sleep_for(std::chrono::seconds(12));
                 continue;
             }
-            if (k.bits == kReport) {
-                {
-                    std::lock_guard<std::mutex> hold(g_shot_lock);
-                    g_shot_done = false;
-                }
-                g_shot_wanted = true;
-            }
+            if (k.bits == kReport && !ask_report()) continue;
             if (g_requests.fetch_or(k.bits) == 0) g_asked_at.store(now_ms());
         }
     return g_requests.load(std::memory_order_relaxed) != 0;
@@ -1246,6 +1310,8 @@ void service() {
 // the emulation is over: the files that are still being written are finished
 void finish() {
     record_stop();
+    if (!disk().drain(20000)) std::fprintf(stderr, "[keys] the pad recording / hitches.log were not finished in 20 s: the disk does not take them\n");
+    disk().stop();
     worker().drain(20000);
     worker().stop();
 }
@@ -1342,11 +1408,7 @@ void quick_request(QuickKey key, bool quiet) {
     } else if (key == QuickKey::report) {
         bit = quick::kReport;
         text = "Writing a report (F9)...";
-        {
-            std::lock_guard<std::mutex> hold(quick::g_shot_lock);
-            quick::g_shot_done = false;
-        }
-        quick::g_shot_wanted = true;
+        if (!quick::ask_report()) return;
     }
     if (quick::g_requests.fetch_or(bit) == 0) quick::g_asked_at.store(quick::now_ms());
     if (!quiet) quick::notice(0, text);
@@ -1424,6 +1486,29 @@ std::FILE *hitch_file() {
     if (g_hitch_file) std::fprintf(g_hitch_file, "# %s: started\n", stamp().c_str());
     return g_hitch_file;
 }
+
+// (H167) text for the hitch file, from any thread: written by the disk worker (the file is opened there too). More than
+// kHitchWaiting not yet written (a disk that stands still): dropped, and the file says how many once it writes again
+std::atomic<std::size_t> g_hitch_waiting{0};
+std::atomic<unsigned> g_hitch_dropped{0};
+void hitch_write(std::string text) {
+    if (!hitch_file_on() || text.empty()) return;
+    if (g_hitch_waiting.load(std::memory_order_relaxed) + text.size() > kHitchWaiting) {
+        g_hitch_dropped.fetch_add(1, std::memory_order_relaxed);
+        return;
+    }
+    g_hitch_waiting.fetch_add(text.size(), std::memory_order_relaxed);
+    disk_post([text = std::move(text)]() {
+        std::lock_guard<std::mutex> lock(g_hitch_lock);
+        g_hitch_waiting.fetch_sub(text.size(), std::memory_order_relaxed);
+        std::FILE *file = hitch_file();
+        if (!file) return;
+        if (const unsigned dropped = g_hitch_dropped.exchange(0, std::memory_order_relaxed))
+            std::fprintf(file, "# %u entries were not written: the disk did not take them in time\n", dropped);
+        std::fputs(text.c_str(), file);
+        std::fflush(file);
+    }, "hitches.log");
+}
 }  // namespace quick
 
 extern "C" void ps2_note_visible_hitch(double gap_ms, unsigned repeats, unsigned skipped) {
@@ -1435,11 +1520,10 @@ extern "C" void ps2_note_visible_hitch(double gap_ms, unsigned repeats, unsigned
     }
     if (gap_ms > quick::g_presenter_gap_ms.load(std::memory_order_relaxed)) quick::g_presenter_gap_ms.store(gap_ms, std::memory_order_relaxed);
     quick::g_presenter_hitches.fetch_add(1, std::memory_order_relaxed);
-    std::lock_guard<std::mutex> lock(quick::g_hitch_lock);
-    std::FILE *file = quick::hitch_file();
-    if (!file) return;
+    if (!quick::hitch_file_on()) return;
     const std::string recording = quick::g_rec.file ? os::utf8(quick::g_rec.path.filename()) : std::string("-");
-    std::fprintf(file, "%s  %s frame %llu: %.1f ms between new pictures, %u refresh(es) repeated, %u picture(s) never shown\n",
-                 quick::stamp().c_str(), recording.c_str(), static_cast<unsigned long long>(frames_run()), gap_ms, repeats, skipped);
-    std::fflush(file);
+    char line[512];
+    std::snprintf(line, sizeof line, "%s  %s frame %llu: %.1f ms between new pictures, %u refresh(es) repeated, %u picture(s) never shown\n",
+                  quick::stamp().c_str(), recording.c_str(), static_cast<unsigned long long>(frames_run()), gap_ms, repeats, skipped);
+    quick::hitch_write(line);  // (H167: the disk worker writes it, not the presenter's thread)
 }

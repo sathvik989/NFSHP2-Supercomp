@@ -1231,6 +1231,7 @@ struct Mesh {
 
 struct Texture {
     TextureRef source;
+    std::uint32_t made_tick = 0;  // (H170) vram's tick when the copy was made (a copy made ahead and never drawn has no other age)
     WGPUTexture texture = nullptr;
     WGPUBuffer blend = nullptr;
     WGPUBindGroup group = nullptr;
@@ -1287,6 +1288,7 @@ struct State {
         WGPUBindGroup env_group = nullptr;  // (the car select) sampled in place of tex_surface: frontend_env_group
         std::uint32_t pipe = 0, scissor[4] = {};
         int op = -1, surface = -1;
+        bool alpha_only = false;  // op 0: the surface's colours stay, only its alpha is loaded
         // op 3 (H22, NFS_BLEND): the kept tick replayed at `alpha`, read out into `scratch` from word `base` (an in-between picture)
         float alpha = 1.0f;
         std::uint32_t base = 0;
@@ -1384,6 +1386,7 @@ struct State {
         WGPUBindGroup display_group = nullptr;  // the display read-out from it (display_read), into display_scratch
         WGPUBuffer display_scratch = nullptr;
         Band dirty, stale;
+        Band stale_alpha;  // rows whose ALPHA alone is newer in GS memory (vram_access: the grey filter's scratch in the shown buffer)
         unsigned stale_why = 0;  // NFS_GS_LEFTOVER_LOG: what made `stale` since the last reload (1 << leftover::Reason)
         // (H129) the surfaces' epoch at which this one was last brought up to date, and at which rows wrote_rows were
         // written: until the epoch moves, doing either again changes nothing
@@ -1403,7 +1406,7 @@ struct State {
     unsigned pair_next = 0;
     std::unordered_map<std::uint32_t, WGPURenderPipeline> surface_pipelines;
     WGPUShaderModule module = nullptr;
-    WGPURenderPipeline reload_color = nullptr, reload_depth = nullptr;
+    WGPURenderPipeline reload_color = nullptr, reload_alpha = nullptr, reload_depth = nullptr;
     WGPUComputePipeline resolve_pipeline = nullptr, display_pipeline = nullptr;
     WGPUBindGroupLayout display_layout = nullptr;
     WGPUBindGroupLayout surf_layout = nullptr, empty_layout = nullptr, resolve_layout = nullptr, fogs_layout = nullptr;
@@ -2442,6 +2445,16 @@ extern "C" __attribute__((weak)) void ps2vk_rt_hold_pass(WGPURenderPassEncoder, 
 WGPUBindGroup texture_group(const TextureRef &source);
 const Mesh &mesh(const MeshRef &source);
 WGPURenderPipeline surface_pipeline(std::uint32_t key);
+// (H173, the Steam Deck's first traced race: 1 - 1.3 s stops while its pipelines were made, the list still empty) the keys
+// a few races make (day, night, rain, the GT cars; from a list of this build, 2026-12-28), made at start as the list's own
+// are: a machine's first race waits for none of them. A key no draw uses costs a pipeline; one missing is made at its first
+// draw, as before. NFS_PIPELINE_BUILTIN=0: the list alone
+struct BuiltInPipeline { char kind; std::uint32_t key; };
+constexpr BuiltInPipeline kBuiltInPipelines[] = {{'f', 4096u}, {'f', 488u}, {'f', 500u}, {'f', 504u}, {'s', 1049065u}, {'s', 12583401u}, {'s', 134218216u}, {'s', 134218232u}, {'s', 150995433u}, {'s', 150995449u}, {'s', 167772649u}, {'s', 16875u}, {'s', 184549866u}, {'s', 201327081u}, {'s', 2097641u}, {'s', 2147483648u}, {'s', 218104297u}, {'s', 2281701376u}, {'s', 268435480u}, {'s', 268959768u}, {'s', 4194789u}, {'s', 4194793u}, {'s', 485u}, {'s', 488u}, {'s', 489u}, {'s', 490u}, {'s', 504u}, {'s', 505u}, {'s', 7659u}, {'s', 9u}, {'t', 1073742312u}, {'t', 1073742314u}, {'t', 1073742328u}, {'t', 1207960040u}, {'t', 1207960056u}, {'t', 1224737257u}, {'t', 1224737273u}, {'t', 1258291690u}, {'t', 1610613224u}, {'t', 1610613240u}, {'t', 3221225472u}, {'t', 3221225474u}, {'t', 3355443200u}, {'t', 3405774850u}};
+bool builtin_pipelines_on() {
+    static const bool on = [] { const char *v = std::getenv("NFS_PIPELINE_BUILTIN"); return !(v && *v == '0'); }();
+    return on;
+}
 bool pipeline_list_on();
 std::string pipeline_list_path();
 extern bool g_making_known;
@@ -2669,6 +2682,9 @@ bool g_player_ok = false;
 // always traced. NFS_RT_GOVERNOR=0: off (every car traced)
 extern "C" __attribute__((weak)) float ps2vk_gpu_picture_ms();
 extern "C" __attribute__((weak)) int ps2vk_memory_text(char *out, std::size_t size);  // (H153) the GPU memory alive by kind
+extern "C" __attribute__((weak)) void ps2vk_set_memory_relief(void (*fn)());  // (H170) asked when an allocation fails
+extern "C" __attribute__((weak)) std::uint64_t ps2vk_memory_live();  // (H170) its bytes, all kinds
+extern "C" __attribute__((weak)) bool ps2vk_memory_use(std::uint64_t *used, std::uint64_t *budget);  // (the card's own count: VK_EXT_memory_budget)
 bool ab_off(const char *feature);
 constexpr float kReflectAll = 100000.0f;
 float g_reflect_dist = kReflectAll;
@@ -3822,17 +3838,21 @@ void queue_build(std::uint64_t frame) {
 // a ray-tracing shader's pipeline takes the driver long to make, and each one made mid-race was a hitch (the lead's dips)
 void make_known_traced() {
     if (!pipeline_list_on()) return;
-    std::FILE *f = std::fopen(pipeline_list_path().c_str(), "r");
-    if (!f) return;
     const auto start = std::chrono::steady_clock::now();
     unsigned made = 0;
     char kind = 0;
     unsigned key = 0;
     g_making_known = true;
-    while (std::fscanf(f, " %c %u", &kind, &key) == 2)
-        if (kind == 't') surface_pipeline(key), ++made;
+    std::unordered_set<std::uint32_t> listed;
+    if (std::FILE *f = std::fopen(pipeline_list_path().c_str(), "r")) {
+        while (std::fscanf(f, " %c %u", &kind, &key) == 2)
+            if (kind == 't') surface_pipeline(key), listed.insert(key), ++made;
+        std::fclose(f);
+    }
+    if (builtin_pipelines_on())  // (H173: the built-in list's, a machine's first traced race)
+        for (const BuiltInPipeline &b : kBuiltInPipelines)
+            if (b.kind == 't' && !listed.contains(b.key)) surface_pipeline(b.key), ++made;
     g_making_known = false;
-    std::fclose(f);
     if (made) std::fprintf(stderr, "[rt] %u traced pipelines made before the first frame (%.0f ms)\n", made,
                            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
 }
@@ -3841,6 +3861,7 @@ void make_known_traced() {
 // its uniforms + table), made again when the table grows or the TLAS does
 // the frame's fog for the reflections (RtFog: ALPHA A B C D, on / FIX / index shift, the 256-entry palette), from the
 // newest fog pass over the displayed picture (compose_draw: note_fog), the frame before's when the build runs
+std::atomic<bool> g_reflect_split{false};  // (set_reflect_split)
 constexpr std::uint64_t kFogBytes = 32 + 48 + 16 + 16 + 16 + 32 + 1024 + 1024 + 16 + 16 + 32 + 16;  // (36 D: wsun, the ambient lights, tuning, the curves; 37 the night grade, 39 the studio - RtFog's size, kFogWords x 4)
 constexpr std::size_t kFogWords = 8 + 12 + 4 + 4 + 4 + 8 + 256 + 256 + 4 + 4 + 8 + 4;  // (+ 8: 560..567 the studio's reflection knobs, H159) (+ 4: 552..555 the night grade, 37; 556..559 the studio, 39)  // (words 8..19 the sun, 20 the lamp count, 21 AO rays, 22 casters, 23 the history stamp, 24..27 the eye, 28..31 the live world's sun, 32 the ambient lights, 36..39 the tuning, 40..295 the curves (36 D): build; the palette at 296)
 struct FogNote {
@@ -3960,6 +3981,14 @@ bool world_bounce_half_on() { return world_bounce_set() && prez_on() && live(); 
 bool gbuf_on() {
     static const bool v = [] { const char *e = std::getenv("NFS_RT_GBUF"); return !(e && *e == '0'); }();
     return v && prez_on() && live();
+}
+// (H173) the pre-pass's g5 / g6 have a reader: the upscalers' motion pass, the G-buffer's debug view (NFS_RT_G56=1: as if)
+bool g56_read() {
+    static const bool v = [] {
+        const char *e = std::getenv("NFS_RT_G56"), *d = std::getenv("NFS_RT_GBUF_DEBUG");
+        return (e && *e == '1') || (d && *d) || upscale::on();
+    }();
+    return v;
 }
 bool half_any() { return half_on() || half_reflect_on() || lamps_half_on() || world_bounce_half_on() || gbuf_on(); }  // (the pre-pass writes its G-buffer)
 // (H123, the lead 2026-12-08: "limit ray tracing to 1080p ... render everything else at 4k") the size the ray traced images
@@ -4657,7 +4686,7 @@ struct RtFog {
     curve: array<vec4<f32>, 64>,  // (36 D) its tone curves: 64 points of 0..1, r g b (the master's folded in), w 1: on
     palette: array<vec4<u32>, 64>,
     night: vec4<f32>,    // (37) the night grade on prelit hits (rgb; w 1: on)
-    studio: vec4<f32>,   // (39) x 1: the front end (car select) in Modern - a reflection meeting nothing sees the studio; y the headlights' height (tan)
+    studio: vec4<f32>,   // (39) x 1: the front end (car select) in Modern - a reflection meeting nothing sees the studio; y the headlights' height (tan); z photo mode's reflections split (samples, 0 off)
     refl: vec4<f32>,     // (H159) the lighting studio's knobs (studio.cpp): strength, 1 / brightness, contrast, colour
     refl2: vec4<f32>,    //  x 1: refl is off its defaults; y the paint's share (w 1: not the default 0.08), z the rays' reach (m)
     refl3: vec4<f32>,    // x: how far the cars take the baked colours' light (1); the headlights (rt_headlight): y half the spread (tan), z its fade, w the throw's
@@ -6051,8 +6080,7 @@ fn fs_s_gt_colour_rt(i: VOut, @builtin(front_facing) ff: bool) -> SurfOut {
     return o;
 }
 
-@fragment
-fn fs_s_gt_reflect_rt(i: VOut, @builtin(front_facing) ff: bool) -> SurfOut {
+fn gt_reflect_traced(i: VOut, ff: bool) -> SurfOut {
     if (see_through(i.id, i.pos)) { discard; }
     if (i.facing < -0.02) { discard; }
     let et = textureSample(stex, ssamp, stex_uv(i.euv));
@@ -6090,8 +6118,17 @@ fn fs_s_gt_reflect_rt(i: VOut, @builtin(front_facing) ff: bool) -> SurfOut {
     o.d = surface_depth(gs_z(i.pos.z));
     return o;
 }
+// (photo mode's REFLECTIONS OFF | ON, the lead 2026-12-25) left of rfog.studio.z (samples across the surface; 0: off) the game's own
+// sphere map, right of it the traced reflection: both made (no derivative after a branch on the pixel), one kept
 @fragment
-fn fs_s_env_rt(i: VOut, @builtin(front_facing) ff: bool) -> SurfOut {
+fn fs_s_gt_reflect_rt(i: VOut, @builtin(front_facing) ff: bool) -> SurfOut {
+    let plain = gt_reflect_plain(i, ff);
+    let traced = gt_reflect_traced(i, ff);
+    if (i.pos.x < rfog.studio.z) { return plain; }
+    return traced;
+}
+
+fn env_traced(i: VOut, ff: bool) -> SurfOut {
     if (see_through(i.id, i.pos)) { discard; }
     let snow_k = car_snow(i).a;  // (H142) snow does not mirror: the env pass fades where the coat lies
     let dead = (i.flags & 0x100000u) != 0u && !ff;  // (discarded at the end: a far car's quad shares its first pixel's ray)
@@ -6189,6 +6226,15 @@ fn fs_s_env_rt(i: VOut, @builtin(front_facing) ff: bool) -> SurfOut {
     if (RT_FALLBACK_DEBUG && rt_fell_back) { o.c = vec4<f32>(1.0, 0.0, 1.0, 1.0); }
     o.d = surface_depth(gs_z(i.pos.z));
     return o;
+}
+// (photo mode's REFLECTIONS OFF | ON, the lead 2026-12-25) left of rfog.studio.z (samples across the surface; 0: off) the game's own
+// sphere map, right of it the traced reflection: both made (no derivative after a branch on the pixel), one kept
+@fragment
+fn fs_s_env_rt(i: VOut, @builtin(front_facing) ff: bool) -> SurfOut {
+    let plain = env_plain(i, ff);
+    let traced = env_traced(i, ff);
+    if (i.pos.x < rfog.studio.z) { return plain; }
+    return traced;
 }
 
 // ---- (RAY_TRACING_PLAN.md 12) the sun's shadow at half resolution: the pre-pass writes each traced pixel's world position,
@@ -8408,6 +8454,11 @@ void build(WGPUCommandEncoder enc, std::uint32_t id) {
                 const float up = std::tan(at(K::head_height) * 3.14159265f / 180.0f);
                 std::memcpy(&words[557], &up, 4);
             }
+            if (g_reflect_split.load(std::memory_order_relaxed)) {  // (photo mode's REFLECTIONS OFF | ON) the picture's middle, in samples
+                std::uint32_t ow = 0, oh = 0;
+                const float column = ps2::gs::gpu::output_size(ow, oh) ? ow * 0.5f : 256.0f * static_cast<float>(surface_scale_x());
+                std::memcpy(&words[558], &column, 4);
+            }
         }
         res->fog = storage_with(words.data(), kFogBytes, WGPUBufferUsage_Uniform, &res->caps[3]);
     }
@@ -9264,6 +9315,9 @@ bool init() {
         rrd.primitive.topology = WGPUPrimitiveTopology_TriangleList;
         rrd.fragment = &rf;
         g.reload_color = wgpuDeviceCreateRenderPipeline(g.device, &rrd);
+        target.writeMask = WGPUColorWriteMask_Alpha;  // (op 0 with alpha_only)
+        g.reload_alpha = wgpuDeviceCreateRenderPipeline(g.device, &rrd);
+        target.writeMask = WGPUColorWriteMask_All;
         rf.entryPoint = sv("fs_reload_depth"), rf.targetCount = 0, rf.targets = nullptr;
         WGPUDepthStencilState rds = WGPU_DEPTH_STENCIL_STATE_INIT;
         rds.format = WGPUTextureFormat_Depth32Float, rds.depthWriteEnabled = WGPUOptionalBool_True, rds.depthCompare = WGPUCompareFunction_Always;
@@ -9548,7 +9602,121 @@ void memory_log() {
                  by_load(g.textures, [](const PreparedTexture &t) { return !t.gt; }, texture_bytes).c_str(), by_load(g.meshes, [](const SolidMesh &) { return false; }, mesh_bytes).c_str(),
                  g_cache_sweep_us.exchange(0, std::memory_order_relaxed));
 }
+// (H170, GPU_SUPPORT_PLAN.md phase 1) the graphics memory has a budget. A texture's GPU copy is only a copy: its decoded picture
+// stays with whoever holds the source, so a copy not drawn for a while can go and is made again at its next draw. Nothing went
+// before while its source was held: the car select scrolled through its 94 cars held 1.5 GB of textures (every car passed) and a
+// 2 GB card ended the run there (vkAllocateMemory -2, GitHub issue 2).
+// The budget: what the card says this program may use (VK_EXT_memory_budget), or PS2_GPU_MEMORY_MB=<MB> - pretend the card has that
+// much (the test for small cards on a big one; our own count stands for the card's then). PS2_GPU_BUDGET=0: off (as before).
+// Over 75 % of it: copies not drawn for 2 s go; over 85 %: for 1 s. A tick is 0.25 s and at most one a call (every 1000 draws),
+// so a picture being put together never sees its own textures age.
+namespace vram {
+std::atomic<std::uint32_t> g_tick{1};  // (read by the thread that makes copies ahead too)
+std::atomic<std::uint32_t> g_dropped{0};
+std::atomic<std::uint64_t> g_dropped_bytes{0};
+double pretend_mb() {
+    static const double mb = [] { const char *v = std::getenv("PS2_GPU_MEMORY_MB"); return v && *v ? std::atof(v) : 0.0; }();
+    return mb;
+}
+bool on() {
+    static const bool yes = [] { const char *v = std::getenv("PS2_GPU_BUDGET"); return !(v && *v == '0'); }();
+    return yes;
+}
+// used and budget in MB (false: nothing known - no count from the card and none pretended)
+bool state(double *used, double *budget) {
+    if (pretend_mb() > 0.0 && rt::ps2vk_memory_live) {
+        *used = static_cast<double>(rt::ps2vk_memory_live()) / 1048576.0, *budget = pretend_mb();
+        return true;
+    }
+    std::uint64_t u = 0, b = 0;
+    if (!rt::ps2vk_memory_use || !rt::ps2vk_memory_use(&u, &b) || !b) return false;
+    *used = static_cast<double>(u) / 1048576.0, *budget = static_cast<double>(b) / 1048576.0;
+    return true;
+}
+std::uint64_t copy_bytes(const Texture &t) {
+    const DecodedTexture &i = t.source->image;
+    return static_cast<std::uint64_t>(i.width) * i.height * 4 * 4 / 3;  // (with its smaller levels)
+}
+void free_copy(Texture &t) {
+    if (t.group) wgpuBindGroupRelease(t.group);
+    if (t.blend) wgpuBufferRelease(t.blend);
+    if (t.texture) wgpuTextureRelease(t.texture);
+    t.source->gpu_group = nullptr;  // (texture_group's short cut: made again at its next draw)
+}
+// the copies not drawn (or, made ahead and never drawn, not made) for `age` ticks go; the render thread only. Their count and bytes
+std::pair<std::uint32_t, std::uint64_t> drop(std::uint32_t age) {
+    std::uint64_t bytes = 0;
+    std::uint32_t n = 0;
+    const std::uint32_t tick = g_tick.load(std::memory_order_relaxed);
+    // (a swapped texture's pair and a sharp skin's normal map stay: Select's flip and the ray tracing's slot hold them. And with
+    // ray tracing on nothing drawn goes: the rays' materials name the copies by their slots)
+    const auto old = [&](const Texture &t, std::uint32_t stamp) { return !t.normal && !t.vanilla_group && !t.source->normal_slot && tick - stamp >= age; };
+    if (!rt::on())
+        for (auto it = g.textures.begin(); it != g.textures.end();) {
+            if (!old(it->second, std::max(it->second.source->used_tick, it->second.made_tick))) { ++it; continue; }
+            bytes += copy_bytes(it->second), ++n;
+            free_copy(it->second);
+            it = g.textures.erase(it);
+        }
+    if (std::unique_lock lock(g_ahead.m, std::try_to_lock); lock.owns_lock())
+        for (auto it = g_ahead.ready_textures.begin(); it != g_ahead.ready_textures.end();) {
+            if (!old(it->second, it->second.made_tick)) { ++it; continue; }
+            bytes += copy_bytes(it->second), ++n;
+            free_copy(it->second);
+            it = g_ahead.ready_textures.erase(it);
+        }
+    g_dropped.fetch_add(n, std::memory_order_relaxed), g_dropped_bytes.fetch_add(bytes, std::memory_order_relaxed);
+    return {n, bytes};
+}
+// an allocation failed (the backend asks, on the thread that failed): the render thread frees at once, another thread's failure is
+// answered at the render thread's next draw (the backend waits and tries again)
+std::atomic<std::uint32_t> g_short{0};
+std::thread::id g_render_thread;
+void relief() {
+    g_short.fetch_add(1, std::memory_order_relaxed);
+    if (std::this_thread::get_id() != g_render_thread) return;
+    const auto [n, bytes] = drop(4);
+    static int said = 0;
+    if (said < 20) ++said, std::fprintf(stderr, "[vram] an allocation failed: %u texture copies (%.0f MB) not drawn for 1 s dropped at once\n", n, static_cast<double>(bytes) / 1048576.0);
+}
+void pump() {
+    if (!on()) return;
+    static const bool hooked = [] {
+        g_render_thread = std::this_thread::get_id();
+        if (rt::ps2vk_set_memory_relief) rt::ps2vk_set_memory_relief(relief);
+        return true;
+    }();
+    (void)hooked;
+    static std::uint32_t seen_short = 0;
+    if (const std::uint32_t s = g_short.load(std::memory_order_relaxed); s != seen_short) seen_short = s, drop(4);  // (another thread's failure)
+    static auto last = std::chrono::steady_clock::now();
+    const auto now = std::chrono::steady_clock::now();
+    if (now - last < std::chrono::milliseconds(250)) return;
+    last = now;
+    g_tick.fetch_add(1, std::memory_order_relaxed);
+    double used = 0, budget = 0;
+    if (!state(&used, &budget)) return;
+    static bool said = false;
+    if (!said) said = true, std::fprintf(stderr, "[vram] the graphics memory's budget: %.0f MB%s (in use now %.0f MB); copies not drawn lately go over 75 %%\n", budget,
+                                         pretend_mb() > 0.0 ? " (PS2_GPU_MEMORY_MB: pretended)" : " (the card's own count)", used);
+    if (used < budget * 0.75) return;
+    const std::uint32_t age = used < budget * 0.85 ? 8u : 4u;
+    const auto [n, bytes] = drop(age);
+    static auto told = std::chrono::steady_clock::time_point{};
+    static std::uint32_t since = 0;
+    static std::uint64_t since_bytes = 0;
+    since += n, since_bytes += bytes;
+    if (since && now - told >= std::chrono::seconds(5)) {
+        std::fprintf(stderr, "[vram] %.0f of %.0f MB in use: %u texture copies (%.0f MB) not drawn for %.0f s dropped since the last line (made again when drawn)\n", used, budget,
+                     since, static_cast<double>(since_bytes) / 1048576.0, age * 0.25);
+        told = now, since = 0, since_bytes = 0;
+    }
+}
+}
+
 void evict_slice() {
+    static std::uint32_t vram_draws = 0;
+    if (++vram_draws >= 250) vram_draws = 0, vram::pump();  // (H170)
     memory_log();
     static const bool slice = [] { const char *v = std::getenv("NFS_EVICT_SLICE"); return !(v && *v == '0'); }();
     if (!slice) {
@@ -10422,6 +10590,7 @@ Texture build_texture(const TextureRef &source) {
         const std::uint32_t slot = ps2vk_rt_texture_slot(t.normal);
         source->normal_slot = slot < 8192u ? slot : 0u;
     }
+    t.made_tick = vram::g_tick.load(std::memory_order_relaxed);  // (H170)
     return t;
 }
 
@@ -10435,6 +10604,7 @@ WGPUBindGroup remember_group(const TextureRef &source, const Texture &t) {
 WGPUBindGroup texture_group(const TextureRef &source) {
     if (!source) return g.white.group;
     // H26 #2: the group it remembers; (H122) a swapped texture's original while Select has vanilla
+    source->used_tick = vram::g_tick.load(std::memory_order_relaxed);  // (H170: drawn now)
     if (source->gpu_group) return static_cast<WGPUBindGroup>(source->gpu_vanilla && !enhanced() ? source->gpu_vanilla : source->gpu_group);
     auto it = g.textures.find(source.get());
     if (it != g.textures.end()) return remember_group(source, it->second);  // (no lock on this path, H26)
@@ -11367,7 +11537,7 @@ Band minus(Band a, Band b) {
 
 // Queues a surface op at this point of the GS stream: 0 reload rows `rows` from GS memory, 1 resolve them into it,
 // 2 display read-out (params: its DisplayParams). False when there was no room.
-bool queue_op(int op, int surface, Band rows, const std::uint32_t *params = nullptr) {
+bool queue_op(int op, int surface, Band rows, const std::uint32_t *params = nullptr, bool alpha_only = false) {
     bool full;
     {
         std::lock_guard lock(g.mutex);
@@ -11384,7 +11554,7 @@ bool queue_op(int op, int surface, Band rows, const std::uint32_t *params = null
         const std::uint32_t vs = std::max<std::uint32_t>(1, ps2::gs::gpu::scale()), ns = surface_scale(), nx = surface_scale_x();
         const bool exact = exact_size();  // (H131 R6: the reload and the resolve by the surface's own sizes)
         State::Pending d{};
-        d.op = op, d.surface = surface;
+        d.op = op, d.surface = surface, d.alpha_only = alpha_only;
         index = static_cast<std::uint32_t>(gb().pending.size());
         d.slot = index * static_cast<std::uint32_t>(kUniformStride);
         float u[kDrawUniformSize / 4] = {};
@@ -11557,6 +11727,10 @@ void resolve(int i, Band rows, unsigned why) {
 
 // set_vram_access: the emulated GS (or the display) is about to read / write GS memory [lo, hi): the rows of
 // surfaces there that are newer go to GS memory first; written rows reload before their next native use.
+// (GitHub issue 18, 2026-12-28) A draw that leaves a 32-bit surface's colours as they are (vram_access_kept) makes only the alpha of those
+// rows older. The game's grey filter (DisplayFilter: the arrest's film) uses the alpha of the OTHER frame buffer as scratch, all 448 rows
+// of it (as 16-bit pixels: columns 8-15, FBMSK 7FFF), while that one is on the screen: its colours came back from GS memory at the
+// PS2's size, and in split screen the other player's half was pixelated for as long as the film ran. NFS_ALPHA_RELOAD=0: as before.
 void vram_access(std::uint64_t lo, std::uint64_t hi, bool write) {
     const unsigned why = 1u << static_cast<unsigned>(ps2::gs::gpu::vram_access_reason());
     env_trace(write ? "GS write" : "GS read", -1, {}, lo, hi, static_cast<unsigned>(ps2::gs::gpu::vram_access_reason()));
@@ -11565,7 +11739,12 @@ void vram_access(std::uint64_t lo, std::uint64_t hi, bool write) {
         if (sf.retired || !(sf.lo < hi && lo < sf.hi)) continue;
         const Band r = rows_of(sf, lo, hi);
         resolve(static_cast<int>(i), meet(sf.dirty, r), why);
-        if (write) {
+        static const bool alpha_reload = [] { const char *v = std::getenv("NFS_ALPHA_RELOAD"); return !(v && *v == '0'); }();
+        if (write && alpha_reload && !sf.depth && sf.psm == 0x00u && (ps2::gs::gpu::vram_access_kept() & 0xFFFFFFu) == 0xFFFFFFu) {
+            const Band was = g.surfaces[i].stale_alpha;
+            g.surfaces[i].stale_alpha = unite(was, r);
+            if (was.y0 != g.surfaces[i].stale_alpha.y0 || was.y1 != g.surfaces[i].stale_alpha.y1) ++g.surface_epoch;
+        } else if (write) {
             const Band was = g.surfaces[i].stale;
             const unsigned was_why = g.surfaces[i].stale_why;
             g.surfaces[i].stale = unite(g.surfaces[i].stale, r);
@@ -11725,6 +11904,25 @@ bool display_read(const ps2::gs::gpu::DisplayRead &r) {
     return false;
 }
 
+// (H170, the lead for the reflection specks after long sessions: is the surfaces' list ever full?) The list never shrinks (256
+// places; a retired surface keeps its place and its images). Measured 2026-12-28: 16 - 21 surfaces and none retired in the menus,
+// the car select, 16-car races and an 8-minute session. So the log says it: a line at 32 / 64 / 128 / 192 surfaces, and an
+// ERROR line the first time a surface cannot be made - a player's log then proves or rules out the limit.
+void surfaces_note(bool full) {
+    std::size_t retired = 0;
+    for (const State::Surface &sf : g.surfaces) retired += sf.retired;
+    if (full) {
+        static bool said = false;
+        if (!said) said = true, std::fprintf(stderr, "[self-check] ERROR surfaces: the list is full (%zu, %zu of them retired) at frame %llu: a new render target cannot be made and its draws are lost\n",
+                                             g.surfaces.size(), retired, static_cast<unsigned long long>(ps2::frame_count()));
+        return;
+    }
+    const std::size_t n = g.surfaces.size();
+    if (n == 32 || n == 64 || n == 128 || n == 192)
+        std::fprintf(stderr, "[surfaces] %zu render surfaces made so far (%zu retired; the list holds %zu) at frame %llu\n", n, retired, g.surfaces.capacity(),
+                     static_cast<unsigned long long>(ps2::frame_count()));
+}
+
 // The surface for GS memory (bp, bw, psm) at least h rows high, created (stale: loaded on first use) or grown.
 int surface_for(bool depth, std::uint32_t bp, std::uint32_t bw, std::uint32_t psm, std::uint32_t h) {
     if (bw == 0 || h == 0) return -1;
@@ -11741,7 +11939,7 @@ int surface_for(bool depth, std::uint32_t bp, std::uint32_t bw, std::uint32_t ps
         ++g.surface_epoch, ++g.list_epoch;
         break;
     }
-    if (g.surfaces.size() == g.surfaces.capacity()) return -1;
+    if (g.surfaces.size() == g.surfaces.capacity()) return surfaces_note(true), -1;
     State::Surface sf;
     sf.depth = depth, sf.bp = bp, sf.bw = bw, sf.psm = psm, sf.w = bw * 64, sf.h = h;
     sf.tw = upscale::scene_size(sf.w, false), sf.th = upscale::scene_size(sf.h, true);
@@ -11800,6 +11998,7 @@ int surface_for(bool depth, std::uint32_t bp, std::uint32_t bw, std::uint32_t ps
         }
     if (grown_from >= 0) sf.shown = g.surfaces[static_cast<std::size_t>(grown_from)].shown;  // (the held quads follow: upscale::hold finds it by its block)
     g.surfaces.push_back(sf);
+    surfaces_note(false);
     ++g.surface_epoch, ++g.list_epoch;
     // NFS_SURFACE_LOG=1 (H131 R6): each surface as it is made - which targets a race's first picture still makes
     static const bool surface_log = [] { const char *v = std::getenv("NFS_SURFACE_LOG"); return v && *v == '1'; }();
@@ -11885,6 +12084,14 @@ void bring_up_to_date(int i) {
         ++g.surface_epoch;
     }
     State::Surface &sf = g.surfaces[static_cast<std::size_t>(i)];
+    if (!sf.stale_alpha.empty()) {  // (the colours of these rows as they are; a reload of whole pixels below may follow)
+        const Band rows = sf.stale_alpha;
+        sf.stale_alpha = {};
+        env_trace_surface("reload alpha", i, rows, 0);
+        ++g.surface_epoch;
+        queue_op(0, i, rows, nullptr, true);
+        g.surfaces[static_cast<std::size_t>(i)].fresh_epoch = g.surface_epoch;
+    }
     if (sf.stale.empty()) {
         sf.fresh_epoch = g.surface_epoch;
         return;
@@ -11982,24 +12189,31 @@ WGPURenderPipeline surface_pipeline(std::uint32_t key);
 WGPURenderPipeline fogs_pipeline(std::uint32_t key);
 void make_known_pipelines() {
     if (!pipeline_list_on()) return;
-    std::FILE *f = std::fopen(pipeline_list_path().c_str(), "r");
-    if (!f) return;
     const auto start = std::chrono::steady_clock::now();
-    unsigned made = 0;
+    unsigned made = 0, built_in = 0;
     char kind = 0;
     unsigned key = 0;
     g_making_known = true;
-    while (std::fscanf(f, " %c %u", &kind, &key) == 2) {
-        if (kind != 's' && kind != 'f') continue;
-        g_listed_pipelines.insert(static_cast<std::uint64_t>(kind) << 32 | key);
-        if (kind == 's') surface_pipeline(key);
-        else fogs_pipeline(key);
-        ++made;
+    if (std::FILE *f = std::fopen(pipeline_list_path().c_str(), "r")) {
+        while (std::fscanf(f, " %c %u", &kind, &key) == 2) {
+            if (kind != 's' && kind != 'f') continue;
+            g_listed_pipelines.insert(static_cast<std::uint64_t>(kind) << 32 | key);
+            if (kind == 's') surface_pipeline(key);
+            else fogs_pipeline(key);
+            ++made;
+        }
+        std::fclose(f);
     }
+    if (builtin_pipelines_on())  // (H173: those the list does not have yet)
+        for (const BuiltInPipeline &b : kBuiltInPipelines) {
+            if ((b.kind != 's' && b.kind != 'f') || g_listed_pipelines.contains(static_cast<std::uint64_t>(b.kind) << 32 | b.key)) continue;
+            if (b.kind == 's') surface_pipeline(b.key);
+            else fogs_pipeline(b.key);
+            ++built_in;
+        }
     g_making_known = false;
-    std::fclose(f);
-    std::fprintf(stderr, "[native] %u pipelines made at start from %s (%.0f ms)\n", made, pipeline_list_path().c_str(),
-                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+    std::fprintf(stderr, "[native] %u pipelines made at start from %s, %u more of the built-in list (%.0f ms)\n", made, pipeline_list_path().c_str(),
+                 built_in, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
 }
 
 // key: kind (0 opaque, 1 blended, 2 env map, 3 blended with C = Ad: Cs * src factor + Cd * dst factor, factors << 9
@@ -12104,6 +12318,10 @@ WGPURenderPipeline surface_pipeline(std::uint32_t key) {
         prez_targets[5].format = WGPUTextureFormat_RGBA8Unorm, prez_targets[5].writeMask = WGPUColorWriteMask_All;
         prez_targets[6].format = WGPUTextureFormat_RGBA8Unorm, prez_targets[6].writeMask = WGPUColorWriteMask_All;  // (36 C)
         fs.targetCount = 7, fs.targets = prez_targets;
+        // (H173, the Steam Deck: its pre-pass 6.6 x this PC's - seven images written a fragment) g5 (the texel colour, the material)
+        // and g6 (the game's light) are read only by the upscalers' motion pass (NFS_UPSCALE_INPUTS=1, off) and the G-buffer's
+        // debug view: not written unless one of them is on. The picture is the same (nothing reads them). NFS_RT_G56=1: written
+        if (!rt::g56_read()) prez_targets[5].writeMask = WGPUColorWriteMask_None, prez_targets[6].writeMask = WGPUColorWriteMask_None;
         depth.depthWriteEnabled = WGPUOptionalBool_True, depth.depthCompare = WGPUCompareFunction_LessEqual;
         if (traced && ((!gt && kind == 2) || (gt && gt_pass == 3))) {  // (24 / 29) an env draw's (a GT reflection layer's) own reflection into g3 alone, tested against the opaque draws' depth
             fs.entryPoint = sv(gt ? "fs_s_gt_envprez_rt" : "fs_s_envprez_rt");
@@ -12151,7 +12369,7 @@ void encode_op(WGPUCommandEncoder enc, const State::Pending &d) {
         }
         WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &rp);
         wgpuRenderPassEncoderSetScissorRect(pass, d.scissor[0], d.scissor[1], d.scissor[2], d.scissor[3]);
-        wgpuRenderPassEncoderSetPipeline(pass, sf.depth ? g.reload_depth : g.reload_color);
+        wgpuRenderPassEncoderSetPipeline(pass, sf.depth ? g.reload_depth : d.alpha_only ? g.reload_alpha : g.reload_color);
         wgpuRenderPassEncoderSetBindGroup(pass, 0, gb().compose_group, 1, &d.slot);
         wgpuRenderPassEncoderSetBindGroup(pass, 1, g.empty_group, 0, nullptr);
         wgpuRenderPassEncoderSetBindGroup(pass, 2, vram_group(), 0, nullptr);
@@ -12456,6 +12674,8 @@ bool encode_prez(WGPUCommandEncoder enc, const std::uint32_t *group, std::uint32
     ca[4].view = z->g4v, ca[4].loadOp = WGPULoadOp_Clear, ca[4].storeOp = WGPUStoreOp_Store, ca[4].clearValue = {0, 0, 0, 0};  // (34 B)
     ca[5].view = z->g5v, ca[5].loadOp = WGPULoadOp_Clear, ca[5].storeOp = WGPUStoreOp_Store, ca[5].clearValue = {0, 0, 0, 0};
     ca[6].view = z->g6v, ca[6].loadOp = WGPULoadOp_Clear, ca[6].storeOp = WGPUStoreOp_Store, ca[6].clearValue = {0, 0, 0, 0};  // (36 C)
+    // (H173) unread (rt::g56_read): neither cleared nor kept - nothing is written to them either (the pipelines' write masks)
+    if (!rt::g56_read()) ca[5].loadOp = ca[6].loadOp = WGPULoadOp_Load, ca[5].storeOp = ca[6].storeOp = WGPUStoreOp_Discard;
     WGPURenderPassDepthStencilAttachment da = WGPU_RENDER_PASS_DEPTH_STENCIL_ATTACHMENT_INIT;
     da.view = z->depv, da.depthLoadOp = WGPULoadOp_Clear, da.depthStoreOp = WGPUStoreOp_Discard, da.depthClearValue = 1.0f;
     WGPURenderPassDescriptor rp = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
@@ -14666,7 +14886,7 @@ bool hold(const GpuDraw &draw, const ComposeContext &ctx) {
 
 // a twin of `scene`: a surface of its GS size at the output's samples with no GS memory behind it
 int make_twin(int scene, bool depth) {
-    if (g.surfaces.size() == g.surfaces.capacity()) return -1;
+    if (g.surfaces.size() == g.surfaces.capacity()) return surfaces_note(true), -1;
     const State::Surface &from = g.surfaces[static_cast<std::size_t>(scene)];
     State::Surface sf;
     sf.depth = depth, sf.bp = 0xFFFFFFFFu, sf.bw = from.bw, sf.psm = 0xFFu, sf.w = from.w, sf.h = from.h;
@@ -15878,6 +16098,8 @@ bool rt_car_shadows_traced() {  // (36 E: only with NFS_RT_CAR_SHADOW_WORLD=1 - 
 }
 
 bool rt_traced_live() { return rt::on() && rt::live(); }
+bool rt_reflect_live() { return rt::reflect_on(); }
+void set_reflect_split(bool on) { rt::g_reflect_split.store(on, std::memory_order_relaxed); }
 
 // (H155) the Graphics menu's rows: a switch changed from the next picture on; false: only at a start (ray tracing's without
 // NFS_RT=1 then: the device was made without it)

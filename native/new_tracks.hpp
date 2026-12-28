@@ -20,6 +20,7 @@ std::shared_ptr<const native::SolidMesh> mini_mesh(std::uint32_t solid, std::uin
 void add_tod_item(ps2::Cpu &c, std::uint32_t screen_hash);
 bool racing_night_track();
 bool night_locked();  // the track select's choice is Palm City Night and ray tracing is not live (its Locked panel, no race)
+void front_end_gone();  // the front end is unloaded: the track select's current track is freed memory (hud4.cpp, at the game's leak check)
 bool racing_snow_track();  // the race's track is a snow copy (77: National Forest in snow) - weather.cpp's snow on
 bool racing_stitched_track();
 // a time-of-day copy's layout (71 -> 70, 74 -> 68 ...: the editor's files, the records are the layout's); else the track

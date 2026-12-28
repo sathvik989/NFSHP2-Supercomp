@@ -15,6 +15,7 @@
 
 #include "game/game.hpp"
 #include "gpu_renderer.hpp"
+#include "language.hpp"
 #include "modern_memory.hpp"
 #include "modern_mode.hpp"
 #include "save_file.hpp"
@@ -103,6 +104,13 @@ const std::vector<Row> kRows = {
      {{"1", "Off", "A picture at every refresh."}, {"0", "On", "For G-Sync and FreeSync screens."}}, false},
     {"HDR (TEST)", "High dynamic range", "PS2_HDR", "0",
      {{"0", "Off", "For every screen."}, {"1", "On", "Needs an HDR screen."}}, false},
+    // (H172) the game's six languages, on every disc: language.cpp (the game's own LanguageManager::SetLanguage; the values = its
+    // kNames, in e_Languages' order). Swedish has no speech on the disc: the game's own table gives it the English one.
+    // From the next start: SetLanguage reads its file from the disc and waits for it, which a call from a hook cannot (tried
+    // 2026-12-28: the game stopped at pc 0); the start's own call takes the kept language.
+    {"Language", "Texts and speech", "NFS_LANGUAGE", "english",
+     {{"english", "English", "The game in English."}, {"french", "Francais", "Le jeu en francais."}, {"german", "Deutsch", "Das Spiel auf Deutsch."},
+      {"italian", "Italiano", "Il gioco in italiano."}, {"spanish", "Espanol", "El juego en espanol."}, {"swedish", "Svenska", "Spelet pa svenska."}}, false},
     // (the lead 2026-12-24: "sneak in a unlock everything that unlocks every event, car, track just like the dev build in the last part
     // of the graphics options after HDR") unlock_all.cpp / events.cpp ask everything_unlocked() each time
     {"Unlock All", "Every event, car and track", kUnlockKey, "0",
@@ -197,6 +205,7 @@ void save() {
 }
 std::string value_of(const Row &r) {
     if (const auto it = g_chosen.find(r.key); it != g_chosen.end()) return it->second;
+    if (std::strcmp(r.key, native::language::kKey) == 0 && !std::getenv(r.key)) return native::language::name(native::language::current());
     const char *v = std::getenv(r.key);
     return v && *v ? v : r.unset;
 }
@@ -338,6 +347,7 @@ bool waits(const Row &r) {
         float w = 0, h = 0;
         return std::sscanf(value_of(r).c_str(), "%f:%f", &w, &h) == 2 && h > 0 && std::fabs(w / h - ps2::screen_aspect()) > 0.05f;
     }
+    if (std::strcmp(r.key, native::language::kKey) == 0) return value_of(r) != native::language::name(native::language::current());
     const auto it = g_applied.find(r.key);
     return value_of(r) != (it != g_applied.end() ? it->second : started_with(r));
 }
@@ -379,6 +389,7 @@ constexpr int kShown = 5;
 
 bool g_page = false;     // the Jukebox's screen is our page
 bool g_inside = false;   // a call of the game's function from its own hook
+const char *tr(const char *english) { return native::language::tr(english); }  // (H172: language_texts.inc)
 int g_row = -1, g_top = 0;  // the row selected (-1: the Preset), the first one shown
 
 // (Original too: the lead, 2026-12-17, "a quality of life thing"; not where the emulated card stands in for the saves: the checks, and recordings made before)
@@ -441,24 +452,24 @@ void draw(ps2::Cpu &c) {
     g_top = std::clamp(g_top, std::max(0, g_row - kShown + 1), std::max(0, std::min(g_row < 0 ? 0 : g_row, rows - kShown)));
     const int p = can_trace() ? preset() : 0;
     const Preset *const chosen = !can_trace() ? &kOnlyPreset : p < 0 ? nullptr : &kPresets[p];
-    print(c, hash("MENUITEM_1"), chosen ? chosen->shown : "Custom");
+    print(c, hash("MENUITEM_1"), tr(chosen ? chosen->shown : "Custom"));
     colour(c, hash("MENUITEM_1"), g_row < 0);
     show(c, hash("LEFT_ARROW"), g_row < 0 && can_trace()), show(c, hash("RIGHT_ARROW"), g_row < 0 && can_trace());
-    std::string help = chosen ? chosen->help : "Your own choice of settings.";
+    std::string help = tr(chosen ? chosen->help : "Your own choice of settings.");
     for (int k = 0; k < std::min(kShown, rows); ++k) {
         const Row &r = *shown_rows()[static_cast<std::size_t>(g_top + k)];
         const bool selected = g_top + k == g_row;
         const int i = choice_of(r);
         const std::vector<Choice> choices = choices_of(r);
         const std::uint32_t big = numbered("ARTIST", k + 1), small = numbered("SONG", k + 1), value = hash(("SONG" + std::to_string(k + 1) + "ONOFF").c_str());
-        print(c, big, r.name), print(c, small, r.what);
+        print(c, big, tr(r.name)), print(c, small, tr(r.what));
         call(c, game::FlailerSetLanguageID, {kJukebox, value, 0u});
-        print(c, value, i < 0 ? value_of(r) : choices[static_cast<std::size_t>(i)].shown);
+        print(c, value, i < 0 ? value_of(r) : tr(choices[static_cast<std::size_t>(i)].shown));
         for (const std::uint32_t o : {big, small, value}) colour(c, o, selected);
         show(c, numbered("LEFT_ARROW", k + 1), selected), show(c, numbered("RIGHT_ARROW", k + 1), selected);
         if (selected) {
-            help = i < 0 ? "Set when the game was started." : choices[static_cast<std::size_t>(i)].help;
-            if (waits(r)) help = "Restart the game to apply this.";  // (instead of the value's: the bar holds about 45 letters)
+            help = tr(i < 0 ? "Set when the game was started." : choices[static_cast<std::size_t>(i)].help);
+            if (waits(r)) help = tr("Restart the game to apply this.");  // (instead of the value's: the bar holds about 45 letters)
         }
     }
     for (int k = rows; k < kShown; ++k) {  // (fewer rows than the page's lines: the rest empty)
@@ -656,7 +667,7 @@ bool page_event(ps2::Cpu &c) {
             const Row &r = *shown_rows()[static_cast<std::size_t>(g_row)];
             const int n = static_cast<int>(choices_of(r).size()), i = choice_of(r);
             choose(r, i < 0 ? 0 : (i + step + n) % n);
-            if (can_trace() && std::strcmp(r.key, kUnlockKey) != 0) g_chosen[kPresetKey] = "Custom", g_changed = true;
+            if (can_trace() && std::strcmp(r.key, kUnlockKey) != 0 && std::strcmp(r.key, native::language::kKey) != 0) g_chosen[kPresetKey] = "Custom", g_changed = true;
         }
         noise = step < 0 ? 1u : 2u;  // (as the genre's)
         draw(c);
@@ -678,10 +689,16 @@ bool page_event(ps2::Cpu &c) {
 std::uint32_t text(std::uint32_t id) {
     if (id < kGraphics || id >= kTexts) return 0;
     const std::uint32_t k = id - kGraphics, at = kWords + k * kWordSize;
-    put(at, id == kGraphicsHelp && !can_trace() ? "Set the picture." : kTextWords[k], kWordSize);
+    put(at, native::language::tr(id == kGraphicsHelp && !can_trace() ? "Set the picture." : kTextWords[k]), kWordSize);
     return at;
 }
 
+std::string value(const char *key) {
+    load();
+    if (const auto it = g_chosen.find(key); it != g_chosen.end()) return it->second;
+    const char *v = std::getenv(key);
+    return v ? v : "";
+}
 void set_value(const char *key, const std::string &value) {
     load();
     if (g_chosen[key] == value) return;

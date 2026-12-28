@@ -30,6 +30,10 @@
 #include <unistd.h>
 #endif
 
+#ifndef PS2_SOURCE_COMMIT
+#define PS2_SOURCE_COMMIT "unknown"
+#endif
+
 namespace launcher {
 namespace {
 
@@ -172,7 +176,7 @@ int run(int argc, char **argv, const std::filesystem::path &saves) {
         ImGui::PushFont(nullptr, style.FontSizeBase * 1.6f);
         ImGui::TextUnformatted("NFSHP2 Supercomp");
         ImGui::PopFont();
-        ImGui::TextDisabled("ALPHA-v0.1");
+        ImGui::TextDisabled("%s", PS2_SOURCE_COMMIT);  // (the setup's version, -DPS2_COMMIT; it said ALPHA-v0.1 up to v0.1.4)
         ImGui::Separator();
         if (!crash_note.empty()) {
             ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.8f, 0.4f, 1.0f));

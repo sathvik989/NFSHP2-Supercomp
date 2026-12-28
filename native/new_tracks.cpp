@@ -537,10 +537,10 @@ bool tod_menu(ps2::Cpu &c) {
     c.r[2] = result, c.r[31] = ra;
     const std::uint32_t screen_hash = ps2::ld32(saved.r[4].w[0]), current = saved.r[5].w[0];
     const std::uint32_t info = current ? ps2::ld32(current + 0x24u) : 0;
+    g_current = info ? current : 0;  // (night_locked: the chosen time of day, read each frame)
     if (!info) return true;
     const int layout = static_cast<std::int8_t>(ps2::ld8(info + 0x41u));
     g_selected.store(layout, std::memory_order_relaxed);  // (mini_mesh: the track whose 3D map is drawn)
-    g_current = current;  // (night_locked: the chosen time of day, read each frame)
     bool snow = false, evening = false;
     for (const NewTrack &t : kNew)
         if (t.snow && t.same_as == layout) snow = true, evening = has_evening(t);
@@ -868,6 +868,8 @@ bool night_locked() {
     const NewTrack *t = find(static_cast<std::uint32_t>(static_cast<std::int8_t>(ps2::ld8(row + 0x41u))));
     return t && t->night;
 }
+
+void front_end_gone() { g_current = 0; }
 
 bool racing_night_track() {
     const NewTrack *t = on() && ps2::ld32(game::InGameFlag) ? find(ps2::ld32(game::TheRaceParameters)) : nullptr;

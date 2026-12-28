@@ -39,6 +39,10 @@ constexpr const char *kAllowed[] = {
     // (2026-12-26, the start window: host/launcher.cpp, host/safe_report.hpp) the program it starts again (PS2_LAUNCHED: no window then),
     // Diagnostics (the problem report at close / crash) and the stutter summary it may switch on; PS2_NO_LAUNCHER: start without it
     "PS2_LAUNCHED", "PS2_NO_LAUNCHER", "NFS_DIAGNOSTICS", "PS2_STUTTER_LOG",
+    "NFS_DECK",  // (H173: a Steam Deck said by hand)
+    // (H173) the GPU's time split by shader in the [gpu-time] lines: what a player's machine is slow at (a Steam Deck: the drawing
+    // passes, not the rays) can only be measured there - asked for in a reply, as a launch option
+    "PS2_GPU_TIMING", "PS2_VK_PIPELINE_NAMES",
 #ifdef PS2_PLATFORM_PS5
     // the console's own defaults (host/launch.cpp kDefaults, set before this runs): how it runs, not development switches
     // (2026-12-24, the first release-flavour PS5 build). Its diagnostics (NFS_TEX_SUM, PS2_DISC_LOG, PS2_MEMORY_LOG,
@@ -57,8 +61,31 @@ void set_default(const char *name, const char *value) {
 #endif
 }
 
+// (H173, the lead 2026-12-28; GitHub issue 2: a Steam Deck drew the 1080p default on its 1280 x 800 screen - 2.1 times the pixels
+// shown) a Steam Deck: the machine's name as its firmware gives it (Valve "Jupiter": the LCD one, "Galileo": the OLED one), or Steam's
+// own mark on it (SteamDeck=1, set for every game it starts there). NFS_DECK=1 / 0: say so by hand (a test here; a Deck on a TV).
+bool steam_deck() {
+    if (const char *v = std::getenv("NFS_DECK"); v && *v) return *v == '1';
+#if defined(__linux__) && !defined(PS2_PLATFORM_PS5)
+    if (const char *v = std::getenv("SteamDeck"); v && *v == '1') return true;
+    char vendor[64] = {}, product[64] = {};
+    const auto read = [](const char *path, char *to, std::size_t room) {
+        if (std::FILE *f = std::fopen(path, "r")) {
+            if (std::fgets(to, static_cast<int>(room), f)) to[std::strcspn(to, "\r\n")] = 0;
+            std::fclose(f);
+        }
+    };
+    read("/sys/class/dmi/id/sys_vendor", vendor, sizeof vendor);
+    read("/sys/class/dmi/id/product_name", product, sizeof product);
+    return std::strcmp(vendor, "Valve") == 0 && (std::strcmp(product, "Jupiter") == 0 || std::strcmp(product, "Galileo") == 0);
+#else
+    return false;
+#endif
+}
+
 __attribute__((constructor(101))) void drop_development_switches() {
     if (!release_build()) return;
+    const bool deck = steam_deck();  // (NFS_DECK is read before the switches are dropped)
     std::vector<std::string> drop;
     for (char **e = environ; e && *e; ++e) {
         const char *v = *e;
@@ -91,6 +118,15 @@ __attribute__((constructor(101))) void drop_development_switches() {
     // macOS orders these initialisers by link order, so whichever ran first, the last word is Modern's.
     set_default("NFS_MODE", "modern");
     // (2026-12-24, the lead: "lets do 1080p as default") with no Graphics menu choice yet the picture was the PS2's own 512 x 444
+    // (H173) a Steam Deck: its screen's own size and shape, filling the screen - where the Graphics menu was never set (settings.ini's
+    // lines win, as over the 1080p default). Ray tracing stays as everywhere: off until chosen (their card can trace, 8 compute units:
+    // ~20 ms a picture with it on at 1080p, 7 - 11 without - STEAM_DECK.md)
+    if (deck) {
+        set_default("PS2_OUTPUT", "1280x800");
+        set_default("NFS_ASPECT", "1280:800");
+        set_default("PS2_DISPLAY_MODE", "borderless");
+        std::fprintf(stderr, "[release] a Steam Deck: the picture at its screen's 1280 x 800 unless the Graphics menu says otherwise (now %s)\n", std::getenv("PS2_OUTPUT"));
+    }
     set_default("PS2_OUTPUT", "1920x1080");
     set_default("PS2_VU_LIVE", "0");   // (no compiler on a player's machine: the few vector programs left run in the interpreter)
     ps2::init_ram_size();

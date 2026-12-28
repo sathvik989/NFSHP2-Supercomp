@@ -19,6 +19,7 @@
 // While 1-2 players race (and in Original) nothing here runs: no copies, no moves.
 
 #include "new_cars.hpp"
+#include "new_tracks.hpp"
 #include "port/coupling_probe.hpp"
 #include "hud4.hpp"
 #include "lan_stream.hpp"
@@ -646,6 +647,7 @@ namespace {
 bool count_free_memory(ps2::Cpu &c) {
     static bool reentry = false;
     const std::uint32_t ra = c.r[31].w[0];
+    if (ra == game::FrontEndLeakCheck_ra) native::new_tracks::front_end_gone();
     if (!native::players::moved()) return false;  // (Original: the game's alone)
     if (reentry || (ra != game::TrackLeakCheck_ra && ra != game::FrontEndLeakCheck_ra && ra != game::TrackCommonLeakCheck_ra)) return false;
     if (ra == game::TrackLeakCheck_ra)

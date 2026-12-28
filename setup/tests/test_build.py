@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from portsetup import build, core, download, libs  # noqa: E402
+from portsetup import regions, build, core, download, libs  # noqa: E402
 from portsetup.core import Config, Disc, StepError  # noqa: E402
 
 
@@ -48,8 +48,8 @@ class TestHelpers(Base):
     def test_steps_in_order(self):
         self.cfg.mode = 'original'      # (the base steps; Modern's are checked with the cars' tests)
         names = [type(s).__name__ for s in build.build_steps(self.cfg)]
-        self.assertEqual(names, ['CheckTools', 'ExtractGame', 'BuildTools', 'Translate', 'BuildRuntime', 'BuildGame',
-                                 'Launcher', 'InstallGame'])
+        self.assertEqual(names, ['UsePython', 'UnpackTools', 'CheckTools', 'ExtractGame', 'BuildTools', 'Translate',
+                                 'BuildRuntime', 'BuildGame', 'Launcher', 'InstallGame'])
         dl = build.download_steps(self.cfg)
         kinds = [type(s).__name__ for s in dl]
         n = len(download.items('linux')) + len(libs.HEADERS)
@@ -197,8 +197,12 @@ class TestSteps(Base):
             self.assertEqual(f.read(), b'\x7fELF...')
         self.assertTrue(os.path.exists(os.path.join(self.cfg.output, 'game', 'entries.txt')))
         self.assertTrue(step.done(self.cfg))
-        os.utime(self.iso, (time.time() + 100, time.time() + 100))     # a newer disc: taken again
+        self.assertEqual(os.path.basename(build.elf(self.cfg)), 'SLUS_203.62')
+        d = self.cfg.discs[0]                   # another region's disc: taken again, whatever its date
+        self.cfg.discs = [Disc('main', 'x', self.iso, 'SLES_507.31', regions.US_SHA1, True, 'OK', 'the game')]
         self.assertFalse(step.done(self.cfg))
+        self.cfg.discs = [d]
+        self.assertTrue(step.done(self.cfg))
 
     def test_extract_needs_the_disc(self):
         self.cfg.discs = []

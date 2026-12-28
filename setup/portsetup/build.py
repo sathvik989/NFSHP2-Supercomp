@@ -20,7 +20,7 @@ from . import procs
 import sys
 from collections import deque
 
-from . import core, download, libs, sysroot, toolchain as tc
+from . import core, download, libs, regions, sysroot, toolchain as tc
 from .core import Step, StepError
 
 GAME = 'nfshp2release'          # the generated folder's name is also the game's name in the build (PS2_GAME)
@@ -56,8 +56,15 @@ def lists(cfg):
 
 
 def boot_name(cfg):
+    """The game program's name in Output and in the installed game: the US one for every region's disc (regions.py)."""
+    return regions.BOOT
+
+
+def disc_identity(cfg):
+    """Which disc the game program was taken from: its region and the program's SHA-1."""
     d = cfg.disc('main')
-    return d.boot if d and d.boot else 'SLUS_203.62'
+    r = regions.find(d.sha1, d.boot) if d else None
+    return '%s %s' % (r.name if r else d.boot, d.sha1) if d else ''
 
 
 def elf(cfg):
@@ -368,22 +375,49 @@ class ExtractGame(Step):
         files = iso.files()
         dest = os.path.dirname(elf(cfg))
         os.makedirs(dest, exist_ok=True)
-        for name in ('SYSTEM.CNF', boot_name(cfg)):
-            key = find_file(files, name)
+        region = regions.find(d.sha1, d.boot)
+        for name, on_disc in (('SYSTEM.CNF', 'SYSTEM.CNF'), (boot_name(cfg), d.boot or boot_name(cfg))):
+            key = find_file(files, on_disc)
             if key is None:
-                raise StepError('D103', 'The disc has no %s: is it the right image?' % name)
+                raise StepError('D103', 'The disc has no %s: is it the right image?' % on_disc)
             data = iso.read(key)
+            if name == boot_name(cfg) and region and region.name != 'US':
+                try:
+                    data = regions.program_in_us_layout(region, data)
+                except ValueError as e:
+                    raise StepError('D103', 'The program of %s: %s.' % (region.title, e))
+                log('%s: its program is used as %s (one game for every region)' % (region.title, name))
+            old = os.path.join(dest, name)
+            if name == boot_name(cfg) and os.path.exists(old):      # (the same bytes keep their date: nothing translated again)
+                with open(old, 'rb') as f:
+                    if f.read() == data:
+                        log('%s: the same as before' % name)
+                        continue
             with open(os.path.join(dest, name) + '.tmp', 'wb') as f:
                 f.write(data)
             os.replace(os.path.join(dest, name) + '.tmp', os.path.join(dest, name))
             log('%s: %d bytes' % (name, len(data)))
+        for f in os.listdir(dest):              # (a program an earlier setup left under its own region's name)
+            if re.fullmatch(r'[A-Z]{4}_\d{3}\.\d{2}', f) and f != boot_name(cfg):
+                os.remove(os.path.join(dest, f))
+        with open(self.stamp(cfg), 'w') as f:
+            f.write(disc_identity(cfg) + '\n')
         # the game folder as the port tool makes it (the run finds its folder by this file)
         open(out(cfg, 'game', 'entries.txt'), 'a').close()
         progress(1.0)
 
     def done(self, cfg):
-        d = cfg.disc('main')
-        return bool(d) and fresh([elf(cfg), os.path.join(os.path.dirname(elf(cfg)), 'SYSTEM.CNF')], [d.path])
+        if not cfg.disc('main') or not all(os.path.isfile(f) for f in
+                                           (elf(cfg), os.path.join(os.path.dirname(elf(cfg)), 'SYSTEM.CNF'))):
+            return False
+        try:                                    # (which disc, not its date: another region's image can be the older file)
+            with open(self.stamp(cfg)) as f:
+                return f.read().strip() == disc_identity(cfg)
+        except OSError:
+            return False
+
+    def stamp(self, cfg):
+        return out(cfg, 'game', 'taken_from.txt')
 
 
 def find_file(files, name):

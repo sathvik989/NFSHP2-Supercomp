@@ -574,6 +574,7 @@ if(PS2_GENERATED)
         endif()
         # (2026-12-26) the installed game's start window and the safe problem report (host/launcher.cpp, host/safe_report.cpp): Dear
         # ImGui (third_party/imgui, MIT) on SDL2's own renderer (after the lines above: release-dev's 0003-sdl2-static.patch fits them)
+        set_property(SOURCE host/launcher.cpp APPEND PROPERTY COMPILE_DEFINITIONS "PS2_SOURCE_COMMIT=\"${PS2_SOURCE_COMMIT}\"")  # (the version it shows)
         target_sources(ps2run PRIVATE host/launcher.cpp host/safe_report.cpp third_party/imgui/imgui.cpp third_party/imgui/imgui_draw.cpp
                        third_party/imgui/imgui_tables.cpp third_party/imgui/imgui_widgets.cpp third_party/imgui/backends/imgui_impl_sdl2.cpp
                        third_party/imgui/backends/imgui_impl_sdlrenderer2.cpp)

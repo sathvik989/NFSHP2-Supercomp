@@ -196,7 +196,8 @@ std::vector<Feature> &features() {  // (a function's static: filled by static in
 }
 
 constexpr std::uint32_t kFredSize = 0x114E0u, kChecksum = kFredSize - 4u;  // (the release's FrontendDatabase; its Checksum is the last word)
-constexpr char kGameFolder[] = "BASLUS-20362HP2";                             // the game's folder on a memory card
+// the game's folder on a memory card: the US game's, then the other regions' (D10: Europe, Korea, Asia - the same save, the same program)
+constexpr const char *kGameFolders[] = {"BASLUS-20362HP2", "BESLES-50731HP2", "BKSLPM-67527HP2", "BISLPM-65181HP2"};
 // MemcardTester: +0 its cDBFileSys, +8 busy, +0x10 its SavegameData (+0: the Fred it loads into). cDBFileSys: +292 the last error, +1460 the file exists
 constexpr std::uint32_t kBusy = 8, kData = 0x10, kError = 292, kExists = 1460;
 enum Error : std::uint32_t { kOk = 0, kFailed = 3, kNoFile = 5 };
@@ -263,10 +264,13 @@ bool good_fred(const Bytes &b) { return b.size() == kFredSize && word(b, 0) == k
 void take_old_card() {
     const std::optional<Bytes> card = read_file(ps2::g_options.memcard_path);
     if (!card) return;
-    const std::optional<Bytes> fred = native::ps2_card::file_of_size(*card, kGameFolder, kFredSize);
-    if (!fred || !good_fred(*fred)) return;
-    g_now.chunks["FRED"] = *fred;
-    std::fprintf(stderr, "[save] slot 1 is empty: the save on %s is taken (the card file stays as it is)\n", ps2::g_options.memcard_path.c_str());
+    for (const char *name : kGameFolders) {
+        const std::optional<Bytes> fred = native::ps2_card::file_of_size(*card, name, kFredSize);
+        if (!fred || !good_fred(*fred)) continue;
+        g_now.chunks["FRED"] = *fred;
+        std::fprintf(stderr, "[save] slot 1 is empty: the save %s on %s is taken (the card file stays as it is)\n", name, ps2::g_options.memcard_path.c_str());
+        return;
+    }
 }
 
 void read_slot() {  // (g_lock held)

@@ -2,11 +2,16 @@
 
 A disc is recognised by its boot program (SYSTEM.CNF's BOOT2 line) and that program's SHA-1, so how it was ripped
 does not matter. Only the boot program is hashed, never the whole image. Standard library only.
+
+A PS2 CD is dumped as a .cue and a .bin of raw sectors (2352 bytes: 12 of sync, the address and mode, then the 2048 we
+want, then checks): open_image() reads such a file as if it were the .iso, so nothing is converted.
 """
 import hashlib
+import io
 import os
 import re
 
+from . import regions
 from .core import Disc
 
 SECTOR = 2048
@@ -27,6 +32,9 @@ KNOWN = [
      '8b727dbaefe204380ca727d2db99cc44bfe122cb', 'Modern mode: one added car'),
 ]
 BY_SHA1 = {row[3]: row for row in KNOWN}
+# (the lead, 2026-12-28: "they just need NFS HP2 disc, be whatever version") the game's disc of every region is the main one (regions.py)
+for _r in regions.REGIONS:
+    BY_SHA1.setdefault(_r.sha1, ('main', _r.title, _r.boot, _r.sha1, KNOWN[0][4]))
 REQUIRED = ('main',)
 
 # Which of our discs a boot program's ID belongs to (for a disc that is not the version needed).
@@ -34,7 +42,73 @@ HINTS = []
 NAMES = {'main': 'Disc SLUS-20362', 'cars_1': 'Disc SCUS-97328', 'mod_base': 'Disc SCUS-97436',
          'mod_patched': 'Disc SCUS-97436', 'cars_2': 'Disc PBPX-95503', 'cars_3': 'Disc SLES-53639'}
 
-NOT_READ = ('.bin', '.cue', '.chd')
+FORMATS = 'the setup reads .iso, and .bin with its .cue'
+NOT_READ = ('.chd', '.cso', '.zso', '.mdf', '.nrg', '.img', '.zip', '.7z', '.rar', '.gz')
+RAW_KEYS = ('cars_3',)          # the discs read only by our own code: these may stay a .bin (the others are opened by other
+                                # programs, the game among them, and must be an .iso; they are DVDs, never dumped as .bin)
+SYNC = b'\x00' + b'\xff' * 10 + b'\x00'
+
+
+def raw_layout(path):
+    """(bytes a sector, where its 2048 bytes start) for a .bin of raw CD sectors, or None: any other file."""
+    with open(path, 'rb') as f:
+        head = f.read(16)
+        if len(head) < 16 or head[:12] != SYNC:
+            return None
+        for stride in (2352, 2448):             # (2448: with the 96 bytes of subchannel after each)
+            f.seek(16 * stride)                 # (the volume descriptor's: every disc has it)
+            at16 = f.read(16)
+            if at16[:12] == SYNC and at16[15] in (1, 2):
+                return stride, 16 if at16[15] == 1 else 24      # (mode 2: 8 bytes of subheader more)
+    return None
+
+
+class RawImage(io.RawIOBase):
+    """A raw CD image read as its 2048-byte sectors, one after another."""
+
+    def __init__(self, path, stride, start):
+        super().__init__()
+        self._f = open(path, 'rb')
+        self._stride, self._start = stride, start
+        self._size = os.path.getsize(path) // stride * SECTOR
+        self._at = 0
+
+    def readable(self):
+        return True
+
+    def seekable(self):
+        return True
+
+    def seek(self, to, whence=os.SEEK_SET):
+        self._at = max(0, to + (0 if whence == os.SEEK_SET else self._at if whence == os.SEEK_CUR else self._size))
+        return self._at
+
+    def tell(self):
+        return self._at
+
+    def readinto(self, out):
+        n = min(len(out), self._size - self._at, 1024 * SECTOR)
+        if n <= 0:
+            return 0
+        first, skip = divmod(self._at, SECTOR)
+        count = (skip + n + SECTOR - 1) // SECTOR
+        self._f.seek(first * self._stride)
+        raw = self._f.read(count * self._stride)
+        data = b''.join(raw[i * self._stride + self._start:i * self._stride + self._start + SECTOR] for i in range(count))
+        data = data[skip:skip + n]
+        out[:len(data)] = data
+        self._at += len(data)
+        return len(data)
+
+    def close(self):
+        self._f.close()
+        super().close()
+
+
+def open_image(path):
+    """The disc image opened for reading, its sectors 2048 bytes each whatever the file holds."""
+    layout = raw_layout(path)
+    return io.BufferedReader(RawImage(path, *layout), 64 * SECTOR) if layout else open(path, 'rb')
 
 
 class Iso:
@@ -54,7 +128,7 @@ class Iso:
         if self._files is None:
             self._files = {}
             seen = set()
-            with open(self.path, 'rb') as f:
+            with open_image(self.path) as f:
                 todo = [('', self._root[0], self._root[1])]
                 while todo:
                     prefix, lba, size = todo.pop()
@@ -104,7 +178,7 @@ class Iso:
         if name is None:
             raise FileNotFoundError(path)
         extent, size = self.files()[name]
-        with open(self.path, 'rb') as f:
+        with open_image(self.path) as f:
             f.seek(extent * SECTOR)
             return f.read(size)
 
@@ -112,7 +186,7 @@ class Iso:
 def read_iso(path):
     """An Iso for an ISO 9660 image, or None when the file has no ISO 9660 volume descriptor."""
     try:
-        with open(path, 'rb') as f:
+        with open_image(path) as f:
             f.seek(16 * SECTOR)
             pvd = f.read(SECTOR)
     except OSError:
@@ -136,7 +210,7 @@ def _unknown(path, message, boot='', sha1=''):
 
 def _hint(boot, volume):
     """The key of one of our games that this disc looks like, or None."""
-    for row in KNOWN:
+    for row in list(KNOWN) + list(BY_SHA1.values()):
         if boot.upper() == row[2]:
             return row[0]
     up = volume.upper().replace(' ', '_')
@@ -163,11 +237,22 @@ def identify(path):
         return _unknown(path, 'could not be read: %s' % e)
     bootname = os.path.basename(boot)
     row = BY_SHA1.get(sha1)
+    region = regions.find(sha1, bootname) if row and row[0] == 'main' else None
+    if region:                                  # (two regions share a program: told apart by its name on the disc)
+        row = (row[0], region.title) + row[2:]
+    if row and row[0] not in RAW_KEYS and not path.lower().endswith('.iso'):
+        how = 'convert it to .iso' if raw_layout(path) else 'rename it to end in .iso'
+        return Disc('unknown', row[1], path, bootname, sha1, False, '%s, but it must be an .iso: please %s' % (row[1], how), '')
     if row:
         return Disc(row[0], row[1], path, bootname, sha1, True, 'OK', row[4])
     key = _hint(bootname, iso.volume)
     if key:
         want = [r for r in KNOWN if r[0] == key][0]
+        if key == 'main':
+            region = [r for r in regions.REGIONS if r.boot == bootname.upper()]
+            title = region[0].title.split(' (')[0] if region else want[1]
+            return Disc('unknown', title, path, bootname, sha1, False, '%s, but its program is not one the setup knows (a version not seen '
+                        'yet, or a changed or damaged image): %s is needed as it was sold' % (title, regions.ANY), '')
         if bootname.upper() == want[2]:
             msg = '%s, but a different version (%s): %s is needed' % (NAMES[key], bootname, want[1])
         else:
@@ -196,24 +281,50 @@ def _candidates(folder):
     return out
 
 
+def cue_files(path):
+    """The full paths of the files a .cue names, in its order (its first one holds the data track)."""
+    with open(path, 'rb') as f:
+        text = f.read(256 * 1024).decode('utf-8', 'replace')
+    names = [a or b for a, b in re.findall(r'^\s*FILE\s+(?:"([^"\r\n]+)"|(\S+))', text, re.I | re.M)]
+    return [os.path.join(os.path.dirname(path), re.split(r'[\\/]', n)[-1]) for n in names]
+
+
+def _image(path):
+    try:
+        d = identify(path)
+    except Exception as e:      # a damaged image must not stop the scan
+        d = _unknown(path, 'could not be read: %s' % e)
+    return d or _unknown(path, 'not a disc image (no ISO 9660 volume): %s' % FORMATS)
+
+
 def scan(folder):
     """Every disc image in the folder (and one folder deep). Never raises."""
     discs = []
-    for p in _candidates(folder):
+    paths = _candidates(folder)
+    have = {p.lower() for p in paths}
+    tracks = set()                              # the files of a .cue after its first: a CD's music, nothing for us
+    for p in paths:
+        if not p.lower().endswith('.cue'):
+            continue
+        try:
+            named = cue_files(p)
+        except OSError:
+            named = []
+        tracks.update(n.lower() for n in named[1:])
+        first = named[0] if named else os.path.splitext(p)[0] + '.bin'
+        if first.lower() not in have and os.path.splitext(p)[0].lower() + '.bin' not in have:
+            discs.append(_unknown(p, 'its .bin is missing: put %s next to it' % os.path.basename(first)))
+    for p in paths:
         ext = os.path.splitext(p)[1].lower()
         if ext in NOT_READ:
-            discs.append(_unknown(p, 'this format is not read yet: please convert it to .iso'))
-        elif ext == '.iso':
-            try:
-                d = identify(p)
-            except Exception as e:      # a damaged image must not stop the scan
-                d = _unknown(p, 'could not be read: %s' % e)
-            discs.append(d or _unknown(p, 'not a disc image (no ISO 9660 volume)'))
+            discs.append(_unknown(p, 'this format is not read: %s' % FORMATS))
+        elif ext == '.iso' or ext == '.bin' and p.lower() not in tracks:
+            discs.append(_image(p))
     return discs
 
 
 def scan_with_installed(folder, root):
-    """scan(folder), and when it has no main disc (SLUS-20362), the installed game's own image (<root>/<the game>/disc/):
+    """scan(folder), and when it has no main disc (the game's, any region), the installed game's own image (<root>/<the game>/disc/):
     an update or a re-install still runs after the ISO folder's copy was deleted (the lead, 2026-12-23)."""
     discs = scan(folder)
     if not any(d.known and d.key == 'main' for d in discs):
@@ -238,6 +349,8 @@ def summary(discs):
             continue
         if key == 'mod_base' and 'mod_patched' in have or key == 'mod_patched' and 'mod_base' in have:
             continue                    # either image of SCUS-97436 does (the beta with the mod's patch)
+        if key == 'main':
+            title += ' (or the same game from another region: SLES-50731, SLPM-67527, SLPM-65181)'
         lines.append('%s: %s - not found' % (title, 'required' if key in REQUIRED else 'needed for Modern, ' + used))
     return lines
 

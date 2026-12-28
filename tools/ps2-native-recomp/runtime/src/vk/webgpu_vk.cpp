@@ -28,6 +28,7 @@
 
 #include "ps2/flight.hpp"
 #include "ps2/os.hpp"
+#include "ps2/system.hpp"
 #include "ps2/rt_stats.hpp"
 #include <webgpu/webgpu.h>
 #include <webgpu/wgpu.h>
@@ -150,7 +151,11 @@ void check(VkResult r, const char *what) {
     if (r != VK_SUCCESS) std::fprintf(stderr, "[vk] %s failed: %d\n", what, static_cast<int>(r));
     if (r == VK_ERROR_DEVICE_LOST) {
         std::fprintf(stderr, "[vk] the device was lost\n");
-        std::abort();
+        // (H171; before: abort, the window gone without a word) the player is told, the run's report is finished, the run ends
+        ps2::fatal("The graphics card stopped responding, and the game has to close.\n\n"
+                   "This happens when the graphics driver crashes or restarts, or when the card runs out of memory.\n\n"
+                   "Starting the game again usually works. If it keeps happening, install the newest driver for your graphics card, "
+                   "and try a lower resolution or ray tracing off.");
     }
 }
 
@@ -286,6 +291,23 @@ void target_gone(const void *t) {
 }
 }
 
+// (H170, GPU_SUPPORT_PLAN.md phase 1) out of graphics memory is not the end of the run: the renderer is asked to free what it can
+// do without (ps2vk_set_memory_relief: called on the thread that failed; texture copies not drawn lately go), the allocation is tried
+// again - also in the other memory types the object allows (the PC's own memory on a card with its own) - for up to a second.
+// Before: the failure was logged, the object bound to nothing and the device was lost (GitHub issue 2, a 2 GB card).
+// PS2_GPU_MEMORY_HARD=<MB>: the test - an allocation that would take what we hold past that is refused as the card would.
+std::atomic<void (*)()> g_memory_relief{nullptr};
+extern "C" void ps2vk_set_memory_relief(void (*fn)()) { g_memory_relief.store(fn); }
+VkResult allocate_once(const VkMemoryAllocateInfo &ai, VkDeviceMemory *memory) {
+    static const double hard = [] { const char *v = std::getenv("PS2_GPU_MEMORY_HARD"); return v && *v ? std::atof(v) * 1048576.0 : 0.0; }();
+    if (hard > 0.0) {
+        std::int64_t held = 0;
+        for (int k = 0; k < live::kKinds; ++k) held += live::bytes[k].load(std::memory_order_relaxed);
+        if (static_cast<double>(held) + static_cast<double>(ai.allocationSize) > hard) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    }
+    return vkAllocateMemory(g.dev, &ai, nullptr, memory);
+}
+
 Allocation allocate(const VkMemoryRequirements &req, VkMemoryPropertyFlags want, VkMemoryPropertyFlags fallback, bool map, bool address = false) {
     const std::int64_t alloc_from = upload_log::on ? upload_log::now() : 0;
     struct Timed {
@@ -303,7 +325,31 @@ Allocation allocate(const VkMemoryRequirements &req, VkMemoryPropertyFlags want,
     VkMemoryAllocateFlagsInfo flags{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO};
     flags.flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT;
     if (address) ai.pNext = &flags;
-    check(vkAllocateMemory(g.dev, &ai, nullptr, &a.memory), "vkAllocateMemory");
+    VkResult made = allocate_once(ai, &a.memory);
+    if (made == VK_ERROR_OUT_OF_DEVICE_MEMORY || made == VK_ERROR_OUT_OF_HOST_MEMORY) {
+        static std::atomic<int> events{0};
+        const int event = ++events;
+        const std::uint32_t first = ai.memoryTypeIndex;
+        const VkMemoryPropertyFlags must = want & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT;  // (a mapped one stays mappable)
+        int tries = 0;
+        for (; tries < 40 && made != VK_SUCCESS; ++tries) {
+            if (auto relief = g_memory_relief.load()) relief();
+            if (tries) std::this_thread::sleep_for(std::chrono::milliseconds(25));  // (the render thread's turn to free, when this is another)
+            ai.memoryTypeIndex = first;
+            made = allocate_once(ai, &a.memory);
+            for (std::uint32_t i = 0; made != VK_SUCCESS && i < g.mem.memoryTypeCount; ++i) {
+                if (i == first || !(req.memoryTypeBits & (1u << i)) || (g.mem.memoryTypes[i].propertyFlags & must) != must) continue;
+                ai.memoryTypeIndex = i;
+                made = allocate_once(ai, &a.memory);
+            }
+        }
+        if (event <= 20 || event % 200 == 0)
+            std::fprintf(stderr, "[vk] out of graphics memory (%.1f MB asked; time %d): %s after %d %s%s\n", static_cast<double>(req.size) / 1048576.0, event,
+                         made == VK_SUCCESS ? "got it" : "STILL NONE", tries, tries == 1 ? "try" : "tries",
+                         made == VK_SUCCESS && ai.memoryTypeIndex != first ? " (in another kind of memory)" : "");
+        if (made != VK_SUCCESS) ai.memoryTypeIndex = first;
+    }
+    check(made, "vkAllocateMemory");
     a.coherent = (g.mem.memoryTypes[ai.memoryTypeIndex].propertyFlags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) != 0;
     if (map) check(vkMapMemory(g.dev, a.memory, 0, VK_WHOLE_SIZE, 0, &a.mapped), "vkMapMemory");
     return a;
@@ -844,6 +890,7 @@ struct WGPUBufferImpl : Object {
     RtStructure *blas = nullptr;  // (RAY_TRACING_PLAN.md R0) a mesh's vertex buffer: its bottom-level structure, made on first use
     std::uint32_t rt_slot = 0;    // (R0) its slot in the bindless set's buffers (0: none)
     ~WGPUBufferImpl() override {
+        live::target_gone(this);  // (H170: the buffers are listed with the render targets, PS2_MEMORY_LOG=2)
         release_rt(blas);
         rt_free_slot(false, rt_slot);
         if (buffer) vkDestroyBuffer(g.dev, buffer, nullptr);
@@ -2060,6 +2107,15 @@ WGPUBuffer wgpuDeviceCreateBuffer(WGPUDevice, WGPUBufferDescriptor const *d) {
     else
         b->memory = allocate(req, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 0, false, address);
     b->held.set(live::kBuffers, req.size);
+    if (live::targets_on()) {  // (H170, GPU_SUPPORT_PLAN.md phase 0: the buffers by name and size class - what the 293 MB at the main menu are)
+        char what[160];
+        const std::string_view name = d->label.data && d->label.length ? std::string_view(d->label.data, d->label.length == WGPU_STRLEN ? std::strlen(d->label.data) : d->label.length) : std::string_view("(no name)");
+        const double mb = static_cast<double>(req.size) / 1048576.0;
+        std::snprintf(what, sizeof what, "buffer %.*s %s%s", static_cast<int>(name.size()), name.data(), mb >= 16 ? ">= 16 MB" : mb >= 1 ? "1 - 16 MB" : "< 1 MB",
+                      b->memory.mapped ? ", mapped" : "");
+        std::lock_guard lock(live::targets_m);
+        live::targets[b] = {what, req.size};
+    }
     check(vkBindBufferMemory(g.dev, b->buffer, b->memory.memory, 0), "vkBindBufferMemory");
     if (b->memory.mapped) {
         std::memset(b->memory.mapped, 0, static_cast<std::size_t>(bi.size));
@@ -3065,6 +3121,14 @@ void wgpuRenderPassEncoderRelease(WGPURenderPassEncoder p) { release(p); }
 // --- the queue -------------------------------------------------------------------------------------------------------
 
 void wgpuQueueSubmit(WGPUQueue, size_t count, WGPUCommandBuffer const *commands) {
+    {   // (H169, the toolkit's fault injection) PS2_FAULT_DEVICE_LOST=<frame>: at that frame the graphics device counts as lost, as
+        // when a driver crashes or the card is taken away. A test switch.
+        static const long long at = [] { const char *v = std::getenv("PS2_FAULT_DEVICE_LOST"); return v && *v ? std::atoll(v) : -1ll; }();
+        if (at >= 0 && ps2::frame_count() >= static_cast<std::uint64_t>(at)) {
+            std::fprintf(stderr, "[fault] PS2_FAULT_DEVICE_LOST at frame %llu (a test)\n", static_cast<unsigned long long>(ps2::frame_count()));
+            check(VK_ERROR_DEVICE_LOST, "PS2_FAULT_DEVICE_LOST");
+        }
+    }
     std::lock_guard<std::mutex> lock(q.m);
     submit_locked(static_cast<std::uint32_t>(count), commands);
 }
@@ -4796,6 +4860,12 @@ void *ps2vk_rt_blas_cell(const Ps2vkRtCellGeo *geos, std::uint32_t n, std::uint6
     return st;
 }
 void ps2vk_rt_structure_release(void *s) { release_rt(static_cast<RtStructure *>(s)); }
+// (H170) the live GPU memory's bytes, all kinds together (what we made and still hold; any thread)
+extern "C" std::uint64_t ps2vk_memory_live() {
+    std::int64_t n = 0;
+    for (int k = 0; k < live::kKinds; ++k) n += live::bytes[k].load(std::memory_order_relaxed);
+    return n > 0 ? static_cast<std::uint64_t>(n) : 0;
+}
 // (H153) "render targets 812 MB (31), textures ...": the live GPU memory by kind, any thread
 int ps2vk_memory_text(char *out, std::size_t size) {
     int at = 0;
@@ -4813,7 +4883,7 @@ int ps2vk_memory_text(char *out, std::size_t size) {
         std::sort(list.rbegin(), list.rend());
         std::string text;
         for (std::size_t i = 0; i < list.size() && i < 25; ++i) text += "\n    [targets] " + std::to_string(list[i].first >> 20) + " MB " + list[i].second;
-        std::fprintf(stderr, "[targets] %zu kinds of render target:%s\n", list.size(), text.c_str());
+        std::fprintf(stderr, "[targets] %zu kinds of render target and buffer:%s\n", list.size(), text.c_str());
     }
     return at;
 }

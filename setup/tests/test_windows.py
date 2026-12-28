@@ -130,8 +130,9 @@ class BuildSteps(unittest.TestCase):
         c = cfg('/r')
         c.mode = 'original'      # (the base steps)
         names = [type(s).__name__ for s in build.build_steps(c)]
-        self.assertEqual(names, ['UsePython', 'ExtractGame', 'BuildTools', 'Translate', 'BuildGame', 'Launcher', 'InstallGame'])
-        self.assertIs(type(build.build_steps(c)[2]), windows.BuildTools)
+        self.assertEqual(names, ['UsePython', 'UnpackTools', 'ExtractGame', 'BuildTools', 'Translate', 'BuildGame', 'Launcher',
+                                 'InstallGame'])
+        self.assertIs(type(build.build_steps(c)[3]), windows.BuildTools)
         self.assertNotIn('CheckTools', names)      # (the Linux check: libvulkan.so.1, the ICD files)
 
     def test_translators(self):

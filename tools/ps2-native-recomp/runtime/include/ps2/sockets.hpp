@@ -12,6 +12,23 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+#include <cstdio>
+#include <cstdlib>
+
+// (H169, the toolkit's fault injection: scripts/dev.py fault) PS2_FAULT_LAN_DROP=<frame>: from that frame on this game's network is
+// dead - nothing it sends leaves and what arrives is thrown away (a pulled cable; the other side just hears nothing). A test switch.
+namespace ps2 {
+std::uint64_t frame_count();
+namespace sock {
+inline bool fault_drop() {
+    static const long long at = [] { const char *v = std::getenv("PS2_FAULT_LAN_DROP"); return v && *v ? std::atoll(v) : -1ll; }();
+    if (at < 0 || ps2::frame_count() < static_cast<std::uint64_t>(at)) return false;
+    static bool said = false;
+    if (!said) said = true, std::fprintf(stderr, "[fault] PS2_FAULT_LAN_DROP: the network is dead from frame %llu on (a test)\n", static_cast<unsigned long long>(ps2::frame_count()));
+    return true;
+}
+}
+}
 
 #ifdef _WIN32
 #include <winsock2.h>
@@ -63,12 +80,17 @@ inline int option(int fd, int level, int name, const void *value, int bytes) {
     return setsockopt(static_cast<SOCKET>(fd), level, name, static_cast<const char *>(value), bytes);
 }
 inline long send_to(int fd, const void *data, std::size_t bytes, const sockaddr_in &to) {
+    if (fault_drop()) return static_cast<long>(bytes);  // (PS2_FAULT_LAN_DROP: it never leaves)
     return sendto(static_cast<SOCKET>(fd), static_cast<const char *>(data), static_cast<int>(bytes), 0, reinterpret_cast<const sockaddr *>(&to), sizeof to);
 }
-inline long receive(int fd, void *data, std::size_t bytes, sockaddr_in *from = nullptr) {
+inline long receive_real(int fd, void *data, std::size_t bytes, sockaddr_in *from = nullptr) {
     int len = sizeof(sockaddr_in);
     const int got = recvfrom(static_cast<SOCKET>(fd), static_cast<char *>(data), static_cast<int>(bytes), 0, reinterpret_cast<sockaddr *>(from), from ? &len : nullptr);
     return got == SOCKET_ERROR ? -1 : got;
+}
+inline long receive(int fd, void *data, std::size_t bytes, sockaddr_in *from = nullptr) {
+    const long got = receive_real(fd, data, bytes, from);
+    return fault_drop() ? -1 : got;  // (PS2_FAULT_LAN_DROP: read and thrown away)
 }
 inline bool wait_readable(int fd, int ms) {
     WSAPOLLFD p{static_cast<SOCKET>(fd), POLLRDNORM, 0};
@@ -161,14 +183,19 @@ inline int option(int fd, int level, int name, const void *value, int bytes) {
     return sceNetSetsockopt(fd, level, name, value, static_cast<unsigned>(bytes)) < 0 ? -1 : 0;
 }
 inline long send_to(int fd, const void *data, std::size_t bytes, const sockaddr_in &to) {
+    if (fault_drop()) return static_cast<long>(bytes);  // (PS2_FAULT_LAN_DROP: it never leaves)
     const sockaddr_in a = with_len(to);
     const int r = sceNetSendto(fd, data, bytes, 0, &a, sizeof a);
     return r < 0 ? -1 : r;
 }
-inline long receive(int fd, void *data, std::size_t bytes, sockaddr_in *from = nullptr) {
+inline long receive_real(int fd, void *data, std::size_t bytes, sockaddr_in *from = nullptr) {
     unsigned int len = sizeof(sockaddr_in);
     const int r = sceNetRecvfrom(fd, data, bytes, 0, from, from ? &len : nullptr);
     return r < 0 ? -1 : r;
+}
+inline long receive(int fd, void *data, std::size_t bytes, sockaddr_in *from = nullptr) {
+    const long got = receive_real(fd, data, bytes, from);
+    return fault_drop() ? -1 : got;  // (PS2_FAULT_LAN_DROP: read and thrown away)
 }
 inline bool wait_readable(int fd, int ms) {  // (no poll on libSceNet's ids: a peek every millisecond until one is waiting)
     unsigned char b;
@@ -221,11 +248,16 @@ inline int open_udp() {
 inline int option(int fd, int level, int name, int value) { return setsockopt(fd, level, name, &value, sizeof value); }
 inline int option(int fd, int level, int name, const void *value, int bytes) { return setsockopt(fd, level, name, value, static_cast<socklen_t>(bytes)); }
 inline long send_to(int fd, const void *data, std::size_t bytes, const sockaddr_in &to) {
+    if (fault_drop()) return static_cast<long>(bytes);  // (PS2_FAULT_LAN_DROP: it never leaves)
     return static_cast<long>(sendto(fd, data, bytes, 0, reinterpret_cast<const sockaddr *>(&to), sizeof to));
 }
-inline long receive(int fd, void *data, std::size_t bytes, sockaddr_in *from = nullptr) {
+inline long receive_real(int fd, void *data, std::size_t bytes, sockaddr_in *from = nullptr) {
     socklen_t len = sizeof(sockaddr_in);
     return static_cast<long>(recvfrom(fd, data, bytes, 0, reinterpret_cast<sockaddr *>(from), from ? &len : nullptr));
+}
+inline long receive(int fd, void *data, std::size_t bytes, sockaddr_in *from = nullptr) {
+    const long got = receive_real(fd, data, bytes, from);
+    return fault_drop() ? -1 : got;  // (PS2_FAULT_LAN_DROP: read and thrown away)
 }
 inline bool wait_readable(int fd, int ms) {
     pollfd p{fd, POLLIN, 0};

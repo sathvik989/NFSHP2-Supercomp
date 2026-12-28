@@ -87,6 +87,9 @@ void set_blend_pictures(bool (*hook)(const DisplayRead &read, std::uint64_t tick
 // Inside a set_vram_access hook: what the access is for.
 enum class VramAccess { other, draw_texture, draw_frame, draw_z, upload, copy_source, copy_dest, download, display };
 VramAccess vram_access_reason();
+// Inside a set_vram_access hook, for a draw_frame write: the bits of every 32-bit word of GS memory there that the draw leaves
+// as they are (its FBMSK; a 16-bit draw's from its FBMSK and which half of the word its columns are). 0: none known to be left.
+std::uint32_t vram_access_kept();
 
 }
 

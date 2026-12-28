@@ -42,6 +42,7 @@
 namespace fs = std::filesystem;
 
 extern "C" bool ps2vk_memory_use(std::uint64_t *used, std::uint64_t *budget);  // (runtime/src/vk/webgpu_vk.cpp)
+extern "C" int ps2vk_memory_text(char *out, std::size_t size);  // (H170: what we hold on the card, by kind)
 
 namespace safe_report {
 namespace {
@@ -467,19 +468,20 @@ void watch(fs::path cur) {
     std::error_code e;
     fs::create_directories(pictures, e);
     std::ofstream mem(cur / "memory.txt");
-    mem << "seconds  game MB  free RAM MB  graphics MB / budget MB\n" << std::flush;
+    mem << "seconds  game MB  free RAM MB  graphics MB / budget MB  | held by kind (count)\n" << std::flush;
     const auto start = std::chrono::steady_clock::now();
     for (int s = 1; g_watching.load(); ++s) {
         std::this_thread::sleep_for(std::chrono::seconds(1));
         if (!g_watching.load()) break;
         if (s % kMemoryEvery == 0 && mem) {
-            char line[128];
+            char line[512], kinds[256] = "";
             std::uint64_t used, free_ram, gpu_used, gpu_budget;
+            ps2vk_memory_text(kinds, sizeof kinds);  // (H170, GPU_SUPPORT_PLAN.md phase 0: render targets, textures, buffers, ray structures)
             process_memory(used, free_ram);
             const bool gpu = ps2vk_memory_use(&gpu_used, &gpu_budget);
             const long secs = static_cast<long>(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - start).count());
-            if (gpu) std::snprintf(line, sizeof line, "%7ld  %7.0f  %11.0f  %6.0f / %.0f\n", secs, used / 1048576.0, free_ram / 1048576.0, gpu_used / 1048576.0, gpu_budget / 1048576.0);
-            else std::snprintf(line, sizeof line, "%7ld  %7.0f  %11.0f  (not told)\n", secs, used / 1048576.0, free_ram / 1048576.0);
+            if (gpu) std::snprintf(line, sizeof line, "%7ld  %7.0f  %11.0f  %6.0f / %.0f  | %s\n", secs, used / 1048576.0, free_ram / 1048576.0, gpu_used / 1048576.0, gpu_budget / 1048576.0, kinds);
+            else std::snprintf(line, sizeof line, "%7ld  %7.0f  %11.0f  (not told)  | %s\n", secs, used / 1048576.0, free_ram / 1048576.0, kinds);
             mem << line << std::flush;
         }
         if (s % kPictureEvery == 0) {

@@ -1,7 +1,7 @@
 # The setup: design
 
 A simple, universal window (Tkinter; Python 3 standard library only) that turns the user's own disc images into the
-PC game. Version 1: Original mode, Linux; it needs only one disc (SLUS-20362). The other discs are
+PC game. Version 1: Original mode, Linux; it needs only one disc (the game, of any region: SLUS-20362, SLES-50731, SLPM-67527, SLPM-65181; `portsetup/regions.py` puts its program into the US layout). The other discs are
 recognised and listed for Modern mode (a later version).
 
 ## Files

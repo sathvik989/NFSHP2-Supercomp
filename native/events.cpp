@@ -1792,8 +1792,17 @@ void s1_set_string(ps2::Cpu &c) {
     native::event_letters::install();
 }
 
+// RaceEventSpeech(Player *, DriverStats *): the announcer after an event ("you've unlocked races 2 and 3"). The game looks its line up by the
+// event's number in tables of 32; an event of ours (33 ..) read what lies behind them (Hot Pursuit's 36 the Championship's line of event 2),
+// and the Custom tree's events carry the game's own numbers 1 .. 31. No line was ever recorded for ours: silent (the lead 2026-12-28; D3)
+bool race_event_speech(ps2::Cpu &) {
+    if (!native::modern_mode::on()) return false;
+    return static_cast<std::int16_t>(ps2::ld16(game::TheRaceEvent + 0x68u)) > kStockMax || g_custom_on;  // RaceEvent::nNumber
+}
+
 }  // namespace native::events
 
+NFS_NATIVE(game::RaceEventSpeech_hook, "RaceEventSpeech", native::events::race_event_speech);
 NFS_NATIVE(game::EventInfo_GetStatus_hook, "EventInfo::GetStatus", native::events::get_status);
 NFS_NATIVE(game::tEventLeaf_Render_hook, "tEventLeaf::Render", native::events::leaf_render);
 NFS_NATIVE(game::tEventLeaf_GetDefaultHPos_hook, "tEventLeaf::GetDefaultHPos", native::events::default_hpos);

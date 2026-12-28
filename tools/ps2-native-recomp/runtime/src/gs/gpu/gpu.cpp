@@ -133,6 +133,18 @@ void (*g_pre_submit)() = nullptr;  // ps2/gpu_access.hpp set_pre_submit
 void (*g_external)(WGPUCommandEncoder, const std::uint32_t *, std::uint32_t) = nullptr;  // ps2/gpu_access.hpp set_external
 void (*g_vram_access)(std::uint64_t, std::uint64_t, bool) = nullptr;
 VramAccess g_access = VramAccess::other;  // what the g_vram_access call in progress is for
+std::uint32_t g_access_kept = 0;          // and, for a draw's frame write, the bits of each word it leaves (vram_access_kept)
+
+// A draw's FBMSK over columns [x0, x1] as the bits it leaves in each 32-bit word of GS memory. A 16-bit frame's pixels at columns
+// 8-15 of every 16 are the words' upper halves, 0-7 the lower ones (how a game reaches one channel of a 32-bit picture).
+std::uint32_t kept_bits(std::uint32_t psm, std::uint32_t fbmsk, int x0, int x1) {
+    if (psm == 0x00u || psm == 0x30u) return fbmsk;
+    if (psm == 0x01u || psm == 0x31u) return fbmsk | 0xFF000000u;
+    if (psm != 0x02u && psm != 0x0Au) return 0;
+    const std::uint32_t half = ((fbmsk >> 3) & 31u) | ((fbmsk >> 11) & 31u) << 5 | ((fbmsk >> 19) & 31u) << 10 | (fbmsk >> 31) << 15;
+    if ((x0 >> 3) != (x1 >> 3)) return half | half << 16;
+    return (x0 & 8) ? half << 16 | 0xFFFFu : half | 0xFFFF0000u;
+}
 void access(VramAccess why, std::uint64_t lo, std::uint64_t hi, bool write) {
     g_access = why;
     g_vram_access(lo, hi, write);
@@ -2680,15 +2692,17 @@ void draw(const State &st, const Vertex *v, int count) {
     if (g_vram_access) {
         if (flags & 2u) access(VramAccess::draw_texture, cache.tex.lo, cache.tex.hi, false);
         const Range f = region(setup[1], setup[2], setup[3], minx, miny, maxx, maxy);
+        g_access_kept = kept_bits(setup[3], setup[4], minx, maxx);
         access(VramAccess::draw_frame, f.lo, f.hi, true);
+        g_access_kept = 0;
         const Range z = region(setup[5], setup[2], setup[6], minx, miny, maxx, maxy);
         access(VramAccess::draw_z, z.lo, z.hi, !(flags & 32u));  // a Z test reads it, a Z write writes it
     }
     if (g_batch_log_frame > 1 && frame_count() == g_batch_log_frame) {  // PS2_BATCH_LOG=<frame>: every shape of that frame, for working out how the batches could be cut differently offline
         int r[4] = {0, 0, 0, 0};
         const bool ok = (flags & 2u) && texel_rect(setup, v, count, prim, fst, r);
-        std::fprintf(stderr, "[shape] box %d %d %d %d tex %d ok %d rect %d %d %d %d tbp %u tpsm %u fbp %u fpsm %u zbp %u zte %d zmsk %d key %llu\n", minx, miny, maxx, maxy, (flags & 2u) ? 1 : 0, ok, r[0], r[1], r[2], r[3], setup[12], setup[14],
-                     setup[1], setup[3], setup[5], (flags & 512u) ? 1 : 0, (flags & 32u) ? 1 : 0, static_cast<unsigned long long>(cache.key));
+        std::fprintf(stderr, "[shape] box %d %d %d %d tex %d ok %d rect %d %d %d %d tbp %u tpsm %u fbp %u fpsm %u zbp %u zte %d zmsk %d key %llu fbmsk %08X flags %X alpha %X\n", minx, miny, maxx, maxy, (flags & 2u) ? 1 : 0, ok, r[0], r[1], r[2], r[3], setup[12], setup[14],
+                     setup[1], setup[3], setup[5], (flags & 512u) ? 1 : 0, (flags & 32u) ? 1 : 0, static_cast<unsigned long long>(cache.key), setup[4], flags, setup[8]);
     }
 
     Batch &b = g_batch;
@@ -3705,7 +3719,7 @@ bool present(const DisplaySource &src) {
     const float sw = static_cast<float>(g_surface_width), sh = static_cast<float>(g_surface_height);
     const float aspect = screen_aspect();
     const float vw = std::min(sw, sh * aspect), vh = vw / aspect;
-    const std::uint32_t blit[8] = {picture_w, picture_h, current, previous, blend ? 1u : 0u, static_cast<std::uint32_t>(vw), static_cast<std::uint32_t>(vh), ps2::video_options()};
+    const std::uint32_t blit[8] = {picture_w, picture_h, current, previous, blend ? 1u : 0u, static_cast<std::uint32_t>(vw), static_cast<std::uint32_t>(vh), ps2::video_options() | ps2::compare_look() << 3};
     wgpuQueueWriteBuffer(g_queue, g_blit_params, 0, blit, sizeof blit);
     std::memcpy(g_blit_cpu, blit, sizeof g_blit_cpu);
     ++g_field;
@@ -4064,6 +4078,7 @@ WGPUBuffer vram() { return g_vram; }
 void set_pre_submit(void (*hook)()) { g_pre_submit = hook; }
 void set_vram_access(void (*hook)(std::uint64_t lo, std::uint64_t hi, bool write)) { g_vram_access = hook; }
 VramAccess vram_access_reason() { return g_access; }
+std::uint32_t vram_access_kept() { return g_access_kept; }
 void set_display(bool (*hook)(const DisplayRead &read)) { g_display_hook = hook; }
 bool hdr() { return g_hdr; }
 // (the lead 2026-12-11: "map HDR on and off to the select button"; R3 - select is RT's) hdr_toggle: the pictures as the 8-bit ones were, inside the

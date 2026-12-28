@@ -9,6 +9,8 @@ import sys
 import tempfile
 import time
 import unittest
+from collections import namedtuple
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -168,6 +170,11 @@ def have_display():
 
 @unittest.skipUnless(have_display(), 'no display')
 class Window(unittest.TestCase):
+    def setUp(self):                # (a pretend drive with room: the tests' temporary folder is often a small one)
+        room = mock.patch.object(core.shutil, 'disk_usage', lambda path: namedtuple('usage', 'total used free')(2 ** 40, 0, 2 ** 39))
+        room.start()
+        self.addCleanup(room.stop)
+
     def test_all_screens(self):
         import tkinter
         with tempfile.TemporaryDirectory() as tmp:

@@ -59,6 +59,9 @@ std::uint64_t edit_pad();
 // L2 8, R2 9, L1 10, R1 11, Triangle 12, Circle 13, Cross 14, Square 15); set_pad_capture(true): the game sees that pad
 // with nothing pressed (native/tuning_panel.cpp)
 std::uint16_t host_buttons();
+// the first controller's PS / Xbox / Guide button, which the PS2 pad has not (SDL's GUIDE; photo mode's ray tracing on / off, 2026-12-25).
+// The system may keep it for itself (Steam, the Windows Game Bar, macOS's Launchpad, always the PS5's own): false there
+bool host_ps_button();
 void set_pad_capture(bool on, std::uint16_t pass = 0);  // pass: buttons that still do what they do (Select, R1: the studio's camera, H159)
 // The free camera (H119, native/photo_mode.cpp): F3 pressed since the last take (photo mode, a test key); the debug free cam
 // (F10: on while the keyboard and mouse fly it; the game port turns it off when the race is gone) and its keys: W S along,

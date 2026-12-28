@@ -1,13 +1,13 @@
 // The MP3 player (the lead, 2026-12-22: "make an MP3 player which will play user's own songs placed in an MP3 folder. With the
 // Dpad down key playing the next song, and long press dpad down to switch from game's music ... to the mp3 folder's music files.
-// The order for the MP3 folder would be by name"). Modern mode only; nothing is kept between starts (the lead: "game music each
-// start").
+// The order for the MP3 folder would be by name"). Modern mode only. "game music each start"
+// (the lead, 2026-12-22) is so until a song is set; the songs' Play Status is kept between starts (GitHub issue 2, 2026-12-28).
 // - The songs: <data root>/MP3/*.mp3 (native::paths::data: beside the game as installed), by name (case ignored); each one's title,
 //   artist, album from its ID3v2 (2.2 / 2.3 / 2.4) or ID3v1 tag, else the file's name. Decoded whole on a thread of their own
 //   (minimp3, native/third_party/minimp3, CC0) and resampled to the output's 48 kHz (a 32-tap windowed sinc), then handed to the
 //   mixer (rust_assets/src/mp3.rs), which plays them in the jukebox's two stream voices: the game's own tune keeps streaming
 //   under it, so its volume, pause and the race's delayed start apply to the song as they do to the game's music.
-// - Which music: each song's Play Status (the EA TRAX page's "MP3 Player" type, settings_menu.cpp: off at every start) - menus
+// - Which music: each song's Play Status (the EA TRAX page's "MP3 Player" type, settings_menu.cpp: none until set; kept in the saves' folder, mp3_player.txt) - menus
 //   and races each start with the player's songs when any song is set for them, else with the game's. In a race (not paused)
 //   D-pad down plays the next song of the music that is on (the game's: cJukeboxPlayer::Advance, its own order), held 0.6 s it
 //   switches between the two (with no song set for races: all the songs, in name order).
@@ -20,11 +20,13 @@
 #include "modern_memory.hpp"
 #include "modern_mode.hpp"
 #include "paths.hpp"
+#include "save_file.hpp"
 #include "tuning_panel.hpp"
 
 #include "ps2/generated.hpp"
 #include "ps2/memory.hpp"
 #include "ps2/native.hpp"
+#include "ps2/os.hpp"
 #include "ps2/rt_stats.hpp"
 #include "ps2/system.hpp"
 
@@ -40,6 +42,7 @@
 #include <map>
 #include <mutex>
 #include <thread>
+#include <utility>
 
 #define MINIMP3_IMPLEMENTATION
 #define MINIMP3_NO_SIMD
@@ -185,9 +188,45 @@ std::vector<std::uint8_t> read_file(const std::string &path) {
     return std::vector<std::uint8_t>(std::istreambuf_iterator<char>(f), {});
 }
 
+// --- the statuses kept between starts: <the saves' folder>/mp3_player.txt, a line a song: its status, a space, the file's name (so it
+// is this PC's, as the MP3 folder is, not a save slot's). A song taken out of the folder keeps its line: its status is back with it.
+// A replay neither reads nor writes it.
+std::map<std::string, int> g_kept;
+
+std::string kept_file() { return ps2::g_options.replay_path.empty() ? native::save_file::folder_path() + "/mp3_player.txt" : std::string(); }
+std::string file_name(const Song &s) { return ps2::os::utf8(std::filesystem::path(s.path).filename()); }
+
+void read_kept() {
+    static bool read = false;
+    if (std::exchange(read, true)) return;
+    const std::string path = kept_file();
+    if (path.empty()) return;
+    std::ifstream f(path);
+    for (std::string line; std::getline(f, line);) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.size() > 2 && line[0] >= '1' && line[0] <= '5' && line[1] == ' ') g_kept[line.substr(2)] = line[0] - '0';
+    }
+    if (!g_kept.empty()) std::fprintf(stderr, "[mp3] %s: the Play Status of %zu songs\n", path.c_str(), g_kept.size());
+}
+
+void write_kept() {
+    const std::string path = kept_file();
+    if (path.empty()) return;
+    const std::string part = path + ".part";
+    std::FILE *f = std::fopen(part.c_str(), "w");
+    bool ok = f != nullptr;
+    if (f) {
+        std::fprintf(f, "# the MP3 player's songs, their Play Status: 1 races, 2 Hot Pursuit, 3 menus, 4 menus and races, 5 everywhere\n");
+        for (const auto &[name, status] : g_kept) std::fprintf(f, "%d %s\n", status, name.c_str());
+        ok = std::ferror(f) == 0;
+        ok = std::fclose(f) == 0 && ok && ps2::os::replace_file(part, path);
+    }
+    static bool told = false;  // (once: a folder that cannot be written fails at every press)
+    if (!ok && !std::exchange(told, true)) std::fprintf(stderr, "[mp3] %s NOT written: the songs' Play Status is for this run only\n", path.c_str());
+}
+
 void scan() {
-    std::map<std::string, int> kept;  // (the statuses set in this run stay with their files)
-    for (const Song &s : g_songs) kept[s.path] = s.status;
+    read_kept();
     g_songs.clear(), g_scanned = true;
     std::error_code ec;
     // (2026-12-23, the lead: the installed game's folder holds an MP3 folder like any PC game's) MP3/ in the folder the game runs
@@ -218,7 +257,7 @@ void scan() {
         f.clear(), f.seekg(-128, std::ios::end);
         if (f.read(reinterpret_cast<char *>(tail.data()), 128)) head.insert(head.end(), tail.begin(), tail.end());
         read_tags(head, s);
-        if (const auto it = kept.find(s.path); it != kept.end()) s.status = it->second;
+        if (const auto it = g_kept.find(file_name(s)); it != g_kept.end()) s.status = it->second;
         if (s.title.empty()) {
             std::string name = p.stem().string(), clean;
             for (unsigned char ch : name) put_char(clean, ch);  // (the name's bytes: UTF-8 on most systems shows as '?' past ASCII)
@@ -431,7 +470,12 @@ std::vector<Song> &songs(bool rescan) {
 }
 
 void set_status(std::size_t song, int status) {
-    if (song < g_songs.size()) g_songs[song].status = std::clamp(status, 0, 5);
+    if (song >= g_songs.size()) return;
+    Song &s = g_songs[song];
+    s.status = std::clamp(status, 0, 5);
+    if (s.status) g_kept[file_name(s)] = s.status;
+    else g_kept.erase(file_name(s));
+    write_kept();
 }
 
 int playing() { return g_active ? g_current : -1; }

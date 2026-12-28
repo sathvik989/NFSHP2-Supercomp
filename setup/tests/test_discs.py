@@ -144,12 +144,81 @@ class Synthetic(unittest.TestCase):
         names = {os.path.basename(d.path): d for d in found}
         self.assertEqual(set(names), {'My Game (USA) [!] ü.ISO', 'track.bin', 'broken.iso'})
         self.assertTrue(names['My Game (USA) [!] ü.ISO'].known)
-        self.assertEqual(names['track.bin'].message, 'this format is not read yet: please convert it to .iso')
+        self.assertIn('the setup reads .iso, and .bin with its .cue', names['track.bin'].message)
         self.assertEqual(names['broken.iso'].key, 'unknown')
         self.assertEqual(discs.scan(self.p('no such folder')), [])
 
+    def raw(self, iso, name, mode=2, stride=2352, cue=None):
+        with open(self.p(iso), 'rb') as f, open(self.p(name), 'wb') as out:
+            for n, data in enumerate(iter(lambda: f.read(S), b'')):
+                head = discs.SYNC + bytes(((n + 150) // 4500, (n + 150) // 75 % 60, (n + 150) % 75, mode)) + bytes(8 if mode == 2 else 0)
+                out.write((head + data.ljust(S, b'\0')).ljust(stride, b'\xee'))
+        if cue:
+            with open(self.p(cue), 'w') as f:
+                f.write('FILE "%s" BINARY\n  TRACK 01 MODE%d/2352\n    INDEX 01 00:00:00\n' % (name, mode))
+
+    def car_disc(self, name='cd.iso'):
+        sha = hashlib.sha1(b'car disc').hexdigest()
+        discs.BY_SHA1[sha] = ('cars_3', 'Disc SLES-53639', 'SLES_536.39', sha, 'one added car')
+        self.addCleanup(discs.BY_SHA1.pop, sha)
+        ps2_iso(self.p(name), 'SLES_536.39', b'car disc')
+
+    def test_raw_reader(self):
+        make_iso(self.p('a.iso'), {'A.TXT': b'hello', 'BIG.BIN': bytes(range(256)) * 40}, subdir=('DIR', {'B.DAT': b'b'}))
+        plain = discs.read_iso(self.p('a.iso'))
+        with open(self.p('a.iso'), 'rb') as f:
+            whole = f.read()
+        for mode, stride in ((1, 2352), (2, 2352), (2, 2448)):
+            self.raw('a.iso', 'a.bin', mode, stride)
+            iso = discs.read_iso(self.p('a.bin'))
+            self.assertEqual(iso.files(), plain.files())
+            for n in plain.files():
+                self.assertEqual(iso.read(n), plain.read(n))
+            with discs.open_image(self.p('a.bin')) as f:
+                self.assertEqual(f.read(), whole)
+                for at, n in ((0, 1), (2047, 2), (2048, 2048), (5000, 9000), (len(whole) - 3, 10)):
+                    f.seek(at)
+                    self.assertEqual(f.read(n), whole[at:at + n])
+
+    def test_bin_cue(self):
+        self.car_disc()
+        self.raw('cd.iso', 'My Disc (En,Fr).bin', cue='My Disc (En,Fr).cue')
+        os.remove(self.p('cd.iso'))
+        found = discs.scan(self.dir)            # one disc, not two rows
+        self.assertEqual([(os.path.basename(d.path), d.known, d.key) for d in found], [('My Disc (En,Fr).bin', True, 'cars_3')])
+        os.rename(self.p('My Disc (En,Fr).bin'), self.p('renamed.bin'))
+        found = {os.path.basename(d.path): d for d in discs.scan(self.dir)}
+        self.assertTrue(found['renamed.bin'].known)         # the .bin is read without its .cue
+        self.assertIn('put My Disc (En,Fr).bin next to it', found['My Disc (En,Fr).cue'].message)
+
+    def test_cue_with_music(self):
+        self.car_disc()
+        self.raw('cd.iso', 'd (Track 1).bin')
+        os.remove(self.p('cd.iso'))
+        with open(self.p('d (Track 2).bin'), 'wb') as f:
+            f.write(bytes(5000))
+        with open(self.p('d.cue'), 'w') as f:
+            f.write('FILE "d (Track 1).bin" BINARY\n TRACK 01 MODE2/2352\nFILE "d (Track 2).bin" BINARY\n TRACK 02 AUDIO\n')
+        self.assertEqual([(os.path.basename(d.path), d.known) for d in discs.scan(self.dir)], [('d (Track 1).bin', True)])
+
+    def test_main_disc_must_be_iso(self):       # the game itself opens it
+        ps2_iso(self.p('g.iso'), 'SLUS_203.62', self.program)
+        self.raw('g.iso', 'raw.bin')
+        os.rename(self.p('g.iso'), self.p('plain.bin'))
+        found = {os.path.basename(d.path): d for d in discs.scan(self.dir)}
+        self.assertFalse(found['raw.bin'].known or found['plain.bin'].known)
+        self.assertIn('convert it to .iso', found['raw.bin'].message)
+        self.assertIn('rename it to end in .iso', found['plain.bin'].message)
+
+    def test_formats_not_read(self):
+        for n in ('a.chd', 'b.zip'):
+            open(self.p(n), 'wb').close()
+        for d in discs.scan(self.dir):
+            self.assertEqual(d.message, 'this format is not read: the setup reads .iso, and .bin with its .cue')
+
     def test_summary(self):
-        self.assertIn('Disc SLUS-20362: required - not found', discs.summary([]))
+        self.assertTrue(discs.summary([])[0].startswith('Disc SLUS-20362 (or the same game from another region'))
+        self.assertTrue(discs.summary([])[0].endswith('required - not found'))
         ps2_iso(self.p('game.iso'), 'SLUS_203.62', self.program)
         lines = discs.summary(discs.scan(self.dir))
         self.assertTrue(any(l.startswith('Disc SLUS-20362: found') for l in lines))

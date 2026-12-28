@@ -16,5 +16,7 @@ bool ray_tracing_set();
 bool everything_unlocked();
 // a line of settings.ini set and the file written (another menu's setting: pad_manage.cpp's PS2_PAD_MANAGE)
 void set_value(const char *key, const std::string &value);
+// the value of a line (settings.ini, else the switch of that name), "" when nothing sets it (language.cpp)
+std::string value(const char *key);
 
 }

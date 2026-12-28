@@ -3,6 +3,8 @@ import os
 import sys
 import tempfile
 import unittest
+from collections import namedtuple
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -24,19 +26,31 @@ class Crashes(core.Step):
         raise ValueError('boom')
 
 
+def drive(free_gb):
+    """A pretend drive with this much room (the tests' temporary folder is often a small one)."""
+    usage = namedtuple('usage', 'total used free')
+    return mock.patch.object(core.shutil, 'disk_usage', lambda path: usage(1000 * 2 ** 30, 0, int(free_gb * 2 ** 30)))
+
+
 class Core(unittest.TestCase):
+    def setUp(self):
+        room = drive(500)
+        room.start()
+        self.addCleanup(room.stop)
+
     def run_one(self, step):
         with tempfile.TemporaryDirectory() as tmp:
             cfg = core.Config(root=os.path.join(tmp, 'Setup'), source=tmp)
             seen, end = [], []
             th, _ = core.run_steps(cfg, [step], seen.append, lambda *a: None, lambda ok, m: end.append((ok, m)))
             th.join()
-            text = open(core.latest_log(cfg.root)).read()
+            with open(core.latest_log(cfg.root)) as f:
+                text = f.read()
             return end[0], text, cfg.root
 
     def test_codes_well_formed(self):
         for code, (title, todo) in core.ERRORS.items():
-            self.assertRegex(code, r'^[SDTNBL]\d{3}$')
+            self.assertRegex(code, r'^[SDTNBLMP]\d{3}$')
             self.assertTrue(title and todo)
 
     def test_error_code_in_result_and_log(self):
@@ -61,6 +75,14 @@ class Core(unittest.TestCase):
         (ok, msg), text, _ = self.run_one(Crashes())
         self.assertTrue(msg.startswith('Error S001'))
         self.assertIn('ValueError: boom', text)
+
+    def test_no_room_is_s004(self):
+        with drive(4):
+            (ok, msg), text, _ = self.run_one(Fails())
+        self.assertFalse(ok)
+        self.assertTrue(msg.startswith('Error S004: Not enough free disk space.'), msg)
+        self.assertIn('4.0 GB free', msg)
+        self.assertNotIn('Error D101', text)        # (said before the first step runs)
 
     def test_old_style_error_is_s001(self):
         self.assertEqual(core.StepError('some text').code, 'S001')

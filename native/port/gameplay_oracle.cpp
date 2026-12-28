@@ -64,6 +64,10 @@ constexpr std::uint32_t kCarState = 0x40, kCarStateSize = 0x410;
 constexpr std::uint32_t kRaceCoordinator = game::pRaceCoordinator;  // RaceCoordinator *pRaceCoordinator; +0 CurrentRCState
 constexpr std::uint32_t kRaceInProgress = 3;              // RCSTATE_RACE_IN_PROGRESS
 
+// where World's cars are: Modern's raised limits moved both tables (D12: LAN's hashes read the old places there, so no car was compared)
+std::uint32_t car_table() { return native::modern_memory::limits_on() ? 0x1730u : kWorldCarTable; }
+std::uint32_t car_places() { return native::modern_memory::limits_on() ? 0x1830u : kWorldCarPositions; }
+
 std::uint64_t mix(std::uint64_t h, std::uint32_t v) { return (h ^ v) * 1099511628211ull; }
 
 std::uint64_t hash_words(std::uint64_t h, std::uint32_t at, std::uint32_t bytes) {
@@ -84,8 +88,12 @@ std::uint64_t hash_vec3s(std::uint64_t h, std::uint32_t at, std::uint32_t count)
 // ticks passed since it last did, so the value moves with what the code costs (the DetermineVisibleStrips skip changed
 // it for one frame), not with gameplay.
 constexpr std::uint32_t kRedLineSyncRpm = 0x394;
-std::uint64_t hash_car_state(std::uint64_t h, std::uint32_t state) {
-    h = hash_words(h, state, 0x10);
+// address: pTopologyCoordinate (+4) too. LAN leaves it out (D12, the lead 2026-12-28): a Korean / Asian disc has two files fewer than the US
+// one and some cars can lie 32 bytes further on in memory: games that agree would be called different. The oracle's references have it.
+std::uint64_t hash_car_state(std::uint64_t h, std::uint32_t state, bool address = true) {
+    h = hash_words(h, state, 4);
+    if (address) h = hash_words(h, state + 4, 4);
+    h = hash_words(h, state + 8, 8);
     h = hash_vec3s(h, state + 0x10, 4);
     h = hash_words(h, state + 0x50, 0x40);
     h = hash_vec3s(h, state + 0x90, 2);
@@ -303,9 +311,9 @@ void lan_frame(ps2::Cpu &c) {
             std::uint64_t h = 1469598103934665603ull;
             const std::uint32_t cars = std::min<std::uint32_t>(guest::rd<std::uint32_t>(world + kWorldNumCars), 14u);
             h = mix(h, cars), h = mix(h, guest::rd<std::uint32_t>(world + kWorldSeed));
-            h = hash_vec3s(h, world + kWorldCarPositions, cars);
+            h = hash_vec3s(h, world + car_places(), cars);
             for (std::uint32_t i = 0; i < cars; ++i)
-                if (const std::uint32_t car = guest::rd<std::uint32_t>(world + kWorldCarTable + i * 4u)) h = hash_car_state(h, car + kCarState);
+                if (const std::uint32_t car = guest::rd<std::uint32_t>(world + car_table() + i * 4u)) h = hash_car_state(h, car + kCarState, false);
             std::fprintf(stderr, "[lan3] world %u frames %u cars %u seed %08X state %016llX\n", guest::rd<std::uint32_t>(game::WorldLoopCounter), guest::rd<std::uint32_t>(game::WorldTimeFrames), cars,
                          guest::rd<std::uint32_t>(world + kWorldSeed), static_cast<unsigned long long>(h));
         }
@@ -386,8 +394,8 @@ void lan_frame(ps2::Cpu &c) {
             std::string line;
             char one[24];
             for (std::uint32_t i = 0; i < cars; ++i) {
-                const std::uint32_t car = guest::rd<std::uint32_t>(world + kWorldCarTable + i * 4u);
-                const std::uint64_t ch = car ? hash_car_state(1469598103934665603ull, car + kCarState) : 0;
+                const std::uint32_t car = guest::rd<std::uint32_t>(world + car_table() + i * 4u);
+                const std::uint64_t ch = car ? hash_car_state(1469598103934665603ull, car + kCarState, false) : 0;
                 std::snprintf(one, sizeof one, " %04X", static_cast<unsigned>((ch ^ (ch >> 16) ^ (ch >> 32) ^ (ch >> 48)) & 0xFFFFu));
                 line += one;
             }
@@ -399,9 +407,9 @@ void lan_frame(ps2::Cpu &c) {
         const std::uint32_t cars = std::min<std::uint32_t>(guest::rd<std::uint32_t>(world + kWorldNumCars), 14u);
         h = mix(h, cars);
         h = mix(h, guest::rd<std::uint32_t>(world + kWorldSeed));
-        h = hash_vec3s(h, world + kWorldCarPositions, cars);
+        h = hash_vec3s(h, world + car_places(), cars);
         for (std::uint32_t i = 0; i < cars; ++i)
-            if (const std::uint32_t car = guest::rd<std::uint32_t>(world + kWorldCarTable + i * 4u)) h = hash_car_state(h, car + kCarState);
+            if (const std::uint32_t car = guest::rd<std::uint32_t>(world + car_table() + i * 4u)) h = hash_car_state(h, car + kCarState, false);
     }
     ps2::lan_gameplay(h);
 }
@@ -473,7 +481,7 @@ void gameplay_frame() {
     }
     if (!racing) return;
     // (Modern's raised limits move the world's tables: World +0x2C / +0x70 -> +0x1730 / +0x1830, modern_memory.cpp; read there, else Modern's dumps were of nothing)
-    const std::uint32_t table = native::modern_memory::limits_on() ? 0x1730u : kWorldCarTable, places = native::modern_memory::limits_on() ? 0x1830u : kWorldCarPositions;
+    const std::uint32_t table = car_table(), places = car_places();
     // NFS_GAMEPLAY_DUMP=<file>: the hashed bytes at race frame 0, for finding what differs; with NFS_GAMEPLAY_DUMP_AT
     // at those race frames, into <file>_NNNNNN.bin (car count, world seed, then per car its address and Car::State,
     // then the car position table)

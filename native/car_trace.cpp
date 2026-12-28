@@ -34,6 +34,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 
 namespace native::car_trace {
@@ -238,9 +239,31 @@ void ai_telemetry() {
                 lane = (x - ldf(p)) * dy - (y - ldf(p + 4u)) * dx;
             }
         }
-        char where[224];
-        std::snprintf(where, sizeof where, "%s %d (%.1f %.1f %.3f) mode %u fwd %.1f boost %.3f from player %.0f r%d.%d line0 %d dat %.0f lane %.1f", kind,
-                      static_cast<int>(k), x, y, z, mode, fwd, boost, dist, route, point, lspeed, dat, lane);
+        char where[448];
+        // (2026-12-27) a cop: its CopMover.fMaxThrottleAccel (+0x3C) and its car type (pCarTypeInfo +0x534)
+        const std::uint32_t mover = k >= cops && k < traffic ? ps2::ld32(car + 0x30u) : 0u, cti = ps2::ld32(car + 0xCu);
+        std::snprintf(where, sizeof where, "%s %d (%.1f %.1f %.3f) mode %u fwd %.1f boost %.3f from player %.0f r%d.%d line0 %d dat %.0f lane %.1f thr %.2f type %d", kind,
+                      static_cast<int>(k), x, y, z, mode, fwd, boost, dist, route, point, lspeed, dat, lane, mover ? ldf(mover + 0x3Cu) : 0.0f,
+                      cti ? static_cast<int>(ps2::ld32(cti + 0x534u)) : -1);
+        // (2026-12-28, H165: the added police cars do not chase) a cop: its tCop (pCopManager's Cops[], pMyCar +4: LogicState +0xC,
+        // LogicSubState +0x14), its CopDriver (Car::pCarController +0x28: State +0x24, SubState +0x2C, fStuckTimer +0x30, nCarClass +0x48; its
+        // inner driver's Throttle / Brake) and, in COP_MOVEMENT (5), its CopMover (fSpeed +0x2C, fDesiredSpeed +0x30, fBaseMaxSpeed
+        // +0x34, fBrakeTimer +0x40, bIsAirborne +0x70, State +0x74)
+        if (mover) {
+            const std::uint32_t mgr = ps2::ld32(game::pCopManager), drv = ps2::ld32(car + 0x28u), list = native::modern_memory::limits_on() ? 0x2920u : 0x10u;
+            std::uint32_t cop = 0;
+            for (std::uint32_t i = 0; mgr && i < (native::modern_memory::limits_on() ? 32u : 7u) && !cop; ++i)
+                if (const std::uint32_t t = ps2::ld32(mgr + list + 4u * i); t && ps2::ld32(t + 4u) == car) cop = t;
+            const std::size_t at = std::strlen(where);
+            std::snprintf(where + at, sizeof where - at, " | logic %d/%d drv %d/%d stuck %.1f class %d", cop ? static_cast<int>(ps2::ld32(cop + 0xCu)) : -1,
+                          cop ? static_cast<int>(ps2::ld32(cop + 0x14u)) : -1, drv ? static_cast<int>(ps2::ld32(drv + 0x24u)) : -1, drv ? static_cast<int>(ps2::ld32(drv + 0x2Cu)) : -1,
+                          drv ? ldf(drv + 0x30u) : 0.0f, drv ? static_cast<int>(ps2::ld32(drv + 0x48u)) : -1);
+            if (mode == 5u) {
+                const std::size_t at2 = std::strlen(where);
+                std::snprintf(where + at2, sizeof where - at2, " mover v %.1f want %.1f max %.1f brake %.2f air %u st %u", ldf(mover + 0x2Cu), ldf(mover + 0x30u), ldf(mover + 0x34u),
+                              ldf(mover + 0x40u), ps2::ld32(mover + 0x70u), ps2::ld32(mover + 0x74u));
+            }
+        }
         if (L.car == car) {
             const float step = std::hypot(x - L.x, y - L.y), rise = (z - L.z) * 60.0f;
             const float z_ago = L.z_hist[n % 60];
@@ -292,10 +315,31 @@ void autodrive(ps2::Cpu &c, bool lan) {
     // joysticks.cpp lan_generate (lan true), not from the picture's hook, whose moment is each machine's own. Both games need NFS_AUTODRIVE=1.
     if (ps2::lan_by_steps() != lan) return;
     if (!ps2::ld32(game::InGameFlag)) done_world = 0;  // (an event's next race: a new world at the same address)
+    // NFS_AUTODRIVE_UNTIL=<frames> (tests: GitHub issue 18, a player busted in split screen): that many frames after the AI took the first player's
+    // car it is given back to its pad (REAL_CONTROL); with the pad idle it rolls out and stands, and the police catch it
+    static const std::uint64_t until = [] { const char *e = std::getenv("NFS_AUTODRIVE_UNTIL"); return e ? std::strtoull(e, nullptr, 10) : 0ull; }();
+    static std::uint64_t taken_at = 0;
+    if (until && taken_at && !lan && world && world == done_world && ps2::frame_count() - taken_at >= until) {
+        taken_at = 0;
+        const std::uint32_t p = ps2::ld32(native::players::by_index()), its = p ? ps2::ld32(p + 4) : 0;
+        if (its && ps2::ld32(its + 0x20u) == 2u) {
+            const ps2::Cpu saved = c;
+            {
+                ps2::NoUnwind hold;
+                c.r[29].sd[0] = static_cast<std::int32_t>((saved.r[29].w[0] - 0x1000u) & ~15u);
+                c.r[4].sd[0] = static_cast<std::int32_t>(its);
+                c.r[5].sd[0] = 1;  // REAL_CONTROL
+                ps2::call(c, game::Car_SetControlMode, 32);
+            }
+            c = saved;
+            std::fprintf(stderr, "[autodrive] frame %llu: the player's car given back to its pad (NFS_AUTODRIVE_UNTIL): mode now %u\n",
+                         static_cast<unsigned long long>(ps2::frame_count()), ps2::ld32(its + 0x20u));
+        }
+    }
     if (!world || !ps2::ld32(game::InGameFlag) || world == done_world) return;
     const std::uint32_t pl = ps2::ld32(native::players::by_index()), car = pl ? ps2::ld32(pl + 4) : 0;
     if (!car || ps2::ld32(car + 0x20u) != 1u) return;  // (Car::TheControlMode: REAL_CONTROL 1)
-    done_world = world;
+    done_world = world, taken_at = ps2::frame_count();
     const ps2::Cpu saved = c;
     ps2::NoUnwind hold;
     // NFS_AUTODRIVE_ALL=1 (LAN play's tests: a race driven to its end on every machine): the other players' cars too

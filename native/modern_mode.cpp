@@ -62,6 +62,10 @@
 #include <string>
 #include <vector>
 
+namespace native::report_lines {
+void log_build();  // report_lines.cpp
+}
+
 namespace native::modern_mode {
 
 namespace {
@@ -518,6 +522,7 @@ bool on() {
         if (native::release_build()) mode = 1;  // (cut 9, RELEASE_CUTS.md: Original is not in the release - always Modern)
         int expected = -1;
         if (g_mode.compare_exchange_strong(expected, mode)) {
+            native::report_lines::log_build();  // (H169: the build's line in the log, before the mode's)
             if (mode) std::fprintf(stderr, "[modern] Modern mode (NFS_MODE=modern)\n");
             else if (std::getenv("NFS_TUNING")) std::fprintf(stderr, "[modern] NFS_TUNING is set but this is Original mode: ignored (NFS_MODE=modern)\n");
         }

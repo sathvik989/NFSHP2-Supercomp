@@ -18,7 +18,7 @@ if sys.platform == 'darwin' and not os.environ.get('SSL_CERT_FILE') and os.path.
 from . import procs  # noqa: F401  (on Windows: every program the setup starts without a window of its own)
 from dataclasses import asdict, dataclass, field
 
-VERSION = 'ALPHA-v0.1.4'
+VERSION = 'ALPHA-v0.1.5'
 PROJECT_NAME = 'NFSHP2 Supercomp'   # (the lead, 2026-12-26; the GitHub repository's name) never the game's full name
 DEFAULT_FOLDER = 'PortSetup'
 FOLDERS = ('ISO', 'Mods', 'Output')
@@ -33,10 +33,10 @@ ERRORS = {
     'S001': ('Unexpected error', 'Something unexpected went wrong. Please share the log file.'),
     'S004': ('Not enough free disk space', 'Free up space on that drive, or choose a setup folder on a drive with more room, and start again: '
              'finished steps are kept.'),
-    'D101': ('The required disc is missing', 'Put the disc image (.iso) of SLUS-20362 into the ISO folder.'),
-    'D102': ('A disc image could not be read', 'Make the disc image again (a plain .iso) and replace the file.'),
+    'D101': ('The required disc is missing', 'Put the disc image (.iso) of the game (SLUS-20362, SLES-50731, SLPM-67527 or SLPM-65181) into the ISO folder.'),
+    'D102': ('A disc image could not be read', 'Make the disc image again (an .iso, or a CD\'s .bin with its .cue) and replace the file.'),
     'D103': ('The disc image is incomplete', 'A file the game needs is missing from the image: make the image again.'),
-    'D104': ('Car discs are missing', 'Modern mode needs every car disc: put the listed disc images into the ISO folder.'),
+    'D104': ('Car discs are missing', 'Modern mode needs every car disc: put the listed disc images (.iso, or a CD\'s .bin with its .cue) into the ISO folder.'),
     'T201': ('Build tools are missing', 'The listed tools are needed; the Downloads page fetches them.'),
     'T202': ('Graphics header files are missing', 'Download them again on the Downloads page.'),
     'T203': ('Rust could not be installed', 'Download the tools again; if it fails again, please share the log.'),

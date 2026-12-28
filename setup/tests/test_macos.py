@@ -58,8 +58,9 @@ class Build(unittest.TestCase):
         c = cfg('/r')
         c.mode = 'original'      # (the base steps)
         self.assertEqual([type(s).__name__ for s in build.build_steps(c)],
-                         ['ExtractGame', 'BuildTools', 'Translate', 'BuildGame', 'Launcher', 'InstallGame'])
-        self.assertIs(type(build.build_steps(c)[1]), macos.BuildTools)
+                         ['UsePython', 'UnpackTools', 'ExtractGame', 'BuildTools', 'Translate', 'BuildGame', 'Launcher',
+                          'InstallGame'])
+        self.assertIs(type(build.build_steps(c)[3]), macos.BuildTools)
         self.assertEqual(build.build_env(c)['PS2_MAC_COMPILER'], 'zig')
         self.assertFalse(build.translator(c, 'eerecomp').endswith('.exe'))
         names = [type(s).__name__ for s in build.download_steps(c)]

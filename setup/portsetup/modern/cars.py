@@ -827,7 +827,7 @@ def fsr_file(image, name):
     extent, total = iso.files()[iso.find('FILES.DAT')]
     if sector * 2048 + size > total:
         raise errors.fail('M724', '%s lies outside FILES.DAT.' % name)
-    with open(image, 'rb') as f:
+    with discs.open_image(image) as f:
         f.seek(extent * 2048 + sector * 2048)
         return f.read(size)
 
@@ -837,7 +837,7 @@ def fsr_unpack(data):
     size = int.from_bytes(data[:4], 'little')
     out = zlib.decompress(data[4:])
     if len(out) != size:
-        raise errors.fail('M724', '%s: unpacked to %d bytes, not %d.' % (path, len(out), size))
+        raise errors.fail('M724', 'The FSR car unpacked to %d bytes, not %d.' % (len(out), size))
     return out
 
 

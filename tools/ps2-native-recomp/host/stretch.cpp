@@ -226,6 +226,9 @@ constexpr double kFloorMs = Stretcher::lookahead() * 1000.0 / kRate + 4.0;  // b
 constexpr double kHealthy = 0.98;      // a game that makes this much sound per second of running time needs no stretching
 constexpr double kEnter = 0.995;       // stretching starts only when it asks for less than this
 constexpr double kEnterUp = 1.005;     // (steer) speeding up starts only when it asks for more than this
+constexpr double kForget = 60.0;       // (D5) a late frame or a burst raises the target at once; it is forgotten over about this long (seconds)
+constexpr double kLateFrame = 34.0, kDeepDip = 30.0, kSpareMs = 8.0;  // the longest frame and the deepest dip planned for (ms); longer ones are stretched
+constexpr double kFillBelow = 4.0, kFillAbove = 2.0, kFillTempo = 0.98;// filling up starts this far under the target, at this tempo
 constexpr double kSmoothUp = 0.15;     // the tempo may rise only this fast (seconds); it may fall at once
 constexpr std::size_t kFade = 96;      // 2 ms: the fade at the edges of a stretch of sound, so a start or a cut does not click
 constexpr double kDropAbove = 500.0 * (kRate / 1000.0);  // more than this waiting: the new sound is dropped (the device stopped)
@@ -246,6 +249,7 @@ void Tap::take(std::vector<std::int16_t> &out) {
 
 SoundPipe::SoundPipe(const PipeConfig &config, int channels) : config_(config), stretcher_(channels), marks_(512) {
     device_tap.channels = heard_tap.channels = stretcher_.channels();
+    target_.store(config_.target_ms, std::memory_order_relaxed);
 }
 
 // ---- emulation thread
@@ -290,16 +294,31 @@ void SoundPipe::frame(double now) {
 
 // ---- device thread
 
+// (D5) What must wait for a late frame not to force a stretch: a step's look-ahead, the longest frame lately, the dips the device's bursts make.
+void SoundPipe::choose_target(double dt, double waiting_ms) {
+    if (!config_.steer || config_.target_max_ms <= config_.target_ms) return;
+    const double forget = std::exp(-dt / kForget), gap = std::min(kLateFrame, frame_gap_.load(std::memory_order_relaxed) * 1000.0);
+    need_gap_ = std::max(gap, need_gap_ * forget);
+    if (rate_.load(std::memory_order_relaxed) >= kHealthy && !stretcher_.stretching()) need_dip_ = std::max(std::min(kDeepDip, level_ms_ - waiting_ms), need_dip_ * forget);
+    target_.store(std::max(config_.target_ms, std::min(config_.target_max_ms, kFloorMs + need_gap_ + need_dip_ + kSpareMs)), std::memory_order_relaxed);
+}
+
 double SoundPipe::choose_tempo(double now, double waiting_ms) {
+    const double target = target_ms();
     const double rate = rate_.load(std::memory_order_relaxed), gap = frame_gap_.load(std::memory_order_relaxed);
     const double last = last_push_.load(std::memory_order_relaxed), s_min = 1.0 / config_.max_ratio;
     if (last >= 0.0 && now - last > kHeld) return 1.0;  // the game is held (a window dragged, a message box): what is left plays out at the plain speed
     double s = 1.0;
-    if (rate < kHealthy) s = rate + (level_ms_ - config_.target_ms) / 1000.0 / kTrimSeconds;
+    if (rate < kHealthy) s = rate + (level_ms_ - target) / 1000.0 / kTrimSeconds;
     if (config_.steer) {  // too much waiting while the game keeps up: played faster until it is near the target again
-        if (level_ms_ > config_.target_ms + config_.steer_above_ms) speeding_ = true;
-        if (level_ms_ < config_.target_ms + config_.steer_below_ms) speeding_ = false;
-        if (speeding_ && rate >= kHealthy) s = std::min(config_.max_speedup, 1.0 + (level_ms_ - config_.target_ms) / 1000.0 / kTrimSeconds);
+        if (level_ms_ > target + config_.steer_above_ms) speeding_ = true;
+        if (level_ms_ < target + config_.steer_below_ms) speeding_ = false;
+        if (speeding_ && rate >= kHealthy) s = std::min(config_.max_speedup, 1.0 + (level_ms_ - target) / 1000.0 / kTrimSeconds);
+        if (config_.target_max_ms > config_.target_ms) {  // and too little (a screen a little under 60 Hz drains it): a little slower, not left to run low
+            if (level_ms_ < target - kFillBelow && first_ >= 0.0 && now - first_ > 1.0) filling_ = true;  // (the average has settled)
+            if (level_ms_ >= target + kFillAbove) filling_ = false;
+            if (filling_ && rate >= kHealthy) s = kFillTempo;
+        }
     }
     // do not plan to use more than what is waiting lasts for until the longest recent frame is done
     if (gap > 0.0) s = std::min(s, std::max(0.0, waiting_ms - kFloorMs) / 1000.0 / gap);
@@ -342,6 +361,7 @@ void SoundPipe::render(std::int16_t *out, std::size_t frames, double now, void (
         }
         if (!starved_) {
             const double before = tempo_.load(std::memory_order_relaxed);
+            choose_target(dt, waiting_ms);
             tempo = choose_tempo(now, waiting_ms);
             if (tempo > before && stretcher_.stretching()) tempo = before + (tempo - before) * (1.0 - std::exp(-dt / kSmoothUp));  // up slowly, down at once
             if (tempo > kEnter && tempo < kEnterUp) tempo = 1.0;
@@ -389,6 +409,10 @@ void SoundPipe::render(std::int16_t *out, std::size_t frames, double now, void (
     stats_.dry += dry;
     if (stretcher_.stretching() && made > 0) stats_.stretched += made;
     if (capped && made > 0) stats_.at_cap += made;
+    if (tempo < 0.95) stats_.slowed += made;
+    stats_.target_top = std::max(stats_.target_top, target_ms());
+    stats_.dip_top = std::max(stats_.dip_top, need_dip_);
+    if (playing_ && now - first_ > 1.0) stats_.block_gap_top = std::max(stats_.block_gap_top, std::min(dt, 1.0) * 1000.0);
     if (made > 0) stats_.slowest = std::min(stats_.slowest, tempo);
     stats_.first = first_;
     stats_.last = now;

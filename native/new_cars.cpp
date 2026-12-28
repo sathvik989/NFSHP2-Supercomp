@@ -2177,7 +2177,177 @@ std::vector<KeptAs> kept_as() {
     return all;
 }
 
+
+// ---- (H166, the lead 2026-12-28) the police radio names our cars by kind and colour: "<colour> sports car", the top class (A) "<colour>
+// exotic". The game's own way for a car it has no name line for (tPursuit::GetExactVehicleDescription 0xFFFFFFFF: the Holdens, some cars by
+// language -> speech::mgr_t::raiseBeginPursuitIdGeneral(mgr, cop, racerVehicleSportsCar 1 / ExoticCar 2, colour)); ours (type >= 64) had
+// Speech::ConvertCarTypeToDescription's 0 and the colour of the shipped row their finish is copied from. The colour is SkinInfo.PaintType
+// (+0x28) = SPCH1Type_carColor, a bit by Speech::CarColourNames' order; the rows themselves stay (PickRandomSkinOfUniqueColour reads them).
+namespace {
+constexpr const char *kRadioColours[] = {"black", "blue", "red", "yellow", "white", "silver", "gold", "purple", "green", "brown", "orange", "light blue", "light green"};
+
+// the paint's own name when it names exactly one of the game's colours, else -1: a word of the game's list ("Guards Red", "Silver
+// Metallic"; "light blue" before "blue"), or the makers' own languages - a German word's ending ("Imolarot", "Alpinweiss", "Tansanitblau"),
+// a French / Italian word ("Bleu Iliade", "Rosso Pearlescent"). A two-colour paint: its main colour, before the comma. Grey has no line
+// of its own and is left to the colour itself (the game calls its "Dark Grey" black)
+int radio_colour_by_name(const char *name) {
+    std::string n;
+    for (const char *q = name; q && *q && *q != ','; ++q) n += static_cast<char>(std::tolower(static_cast<unsigned char>(*q)));
+    struct Word { const char *word; int colour; bool ending; };
+    static constexpr Word kWords[] = {
+        {"black", 0, false}, {"blue", 1, false}, {"red", 2, false}, {"yellow", 3, false}, {"white", 4, false}, {"silver", 5, false}, {"gold", 6, false},
+        {"purple", 7, false}, {"green", 8, false}, {"brown", 9, false}, {"orange", 10, false},
+        {"schwarz", 0, true}, {"blau", 1, true}, {"rot", 2, true}, {"gelb", 3, true}, {"weiss", 4, true}, {"silber", 5, true}, {"grun", 8, true},
+        {"noir", 0, false}, {"bleu", 1, false}, {"rouge", 2, false}, {"jaune", 3, false}, {"blanc", 4, false}, {"gris", 5, false}, {"vert", 8, false},
+        {"nero", 0, false}, {"blu", 1, false}, {"rosso", 2, false}, {"giallo", 3, false}, {"bianco", 4, false}, {"argento", 5, false}, {"verde", 8, false},
+    };
+    unsigned found = 0;
+    std::string before;
+    for (std::size_t at = 0; at <= n.size();) {
+        std::size_t end = at;
+        while (end < n.size() && std::isalpha(static_cast<unsigned char>(n[end]))) ++end;
+        const std::string word = n.substr(at, end - at);
+        if (!word.empty()) {
+            if (before == "light" && (word == "blue" || word == "green")) found &= ~(1u << (word == "blue" ? 1 : 8)), found |= 1u << (word == "blue" ? 11 : 12);
+            else
+                for (const Word &w : kWords)
+                    if (word == w.word || (w.ending && word.size() > std::strlen(w.word) && word.ends_with(w.word))) found |= 1u << w.colour;
+            before = word;
+        }
+        at = end + 1;
+    }
+    return std::popcount(found) == 1 ? std::countr_zero(found) : -1;
+}
+
+// the nearest of the game's 13 to a colour as the car select's swatch shows it (0xRRGGBB; our paints' swatches are dark: the whites are
+// 0xB7 - 0xCB, the silvers 0x54 - 0x87): without colour (saturation under 0.15) white from value 0.70, silver from 0.33, else black (the
+// game calls its own "Dark Grey" and "Meteorite" black); darker than 0.16 black, but a strong dark colour (saturation over 0.5, value over
+// 0.10) keeps its hue. By hue: red (330 - 10 degrees), orange (10 - 42), yellow (42 - 70), green (70 - 185), blue (185 - 262), purple
+// (262 - 330); brown = an orange / yellow hue darker than 0.45; gold = hue 30 - 60 of saturation under 0.65 and value under 0.85; light
+// blue / light green = that hue with value over 0.70 and saturation under 0.55
+int radio_colour_by_rgb(std::uint32_t rgb) {
+    const float r = static_cast<float>(rgb >> 16 & 0xFFu) / 255.0f, g = static_cast<float>(rgb >> 8 & 0xFFu) / 255.0f, b = static_cast<float>(rgb & 0xFFu) / 255.0f;
+    const float v = std::max({r, g, b}), lo = std::min({r, g, b}), d = v - lo, sat = v > 0.0f ? d / v : 0.0f;
+    if (sat < 0.15f) return v >= 0.70f ? 4 : v >= 0.33f ? 5 : 0;
+    if (v < 0.16f && !(sat > 0.5f && v > 0.10f)) return 0;
+    float hue = v == r ? (g - b) / d : v == g ? 2.0f + (b - r) / d : 4.0f + (r - g) / d;
+    hue *= 60.0f;
+    if (hue < 0.0f) hue += 360.0f;
+    if (hue >= 330.0f || hue < 10.0f) return 2;
+    if (hue < 70.0f) {
+        if (v < 0.45f) return 9;
+        if (hue >= 30.0f && hue < 60.0f && sat < 0.65f && v < 0.85f) return 6;
+        return hue < 42.0f ? 10 : 3;
+    }
+    if (hue < 185.0f) return v > 0.70f && sat < 0.55f ? 12 : 8;
+    if (hue < 262.0f) return v > 0.70f && sat < 0.55f ? 11 : 1;
+    return 7;
+}
+
+// one of our cars in a paint (its skin): the colour's index in kRadioColours, -1 when the car has no paint of its own (an NFS model in a
+// shipped livery: the copied row's colour is right)
+int radio_colour(std::int32_t type, std::uint32_t skin, const char **why, std::uint32_t *shown, const char **paint_name) {
+    const NewCar *n = find(type);
+    if (!n) return -1;
+    for (std::uint32_t k = 0; n->paints && k < n->num_paints; ++k)
+        if (n->paints[k].skin == skin) {
+            *shown = swatch_colour(*n, n->paints[k]) & 0xFFFFFFu, *paint_name = n->paints[k].name;
+            if (const int by_name = radio_colour_by_name(n->paints[k].name); by_name >= 0) return *why = "its name", by_name;
+            return *why = "its colour", radio_colour_by_rgb(*shown);
+        }
+    for (const OneColour &one : kOneColour)
+        if (one.type == type && !n->paints) return *shown = one.rgb, *paint_name = "", *why = "its colour", radio_colour_by_rgb(one.rgb);
+    return -1;
+}
+
+std::int32_t g_radio_type = -1;  // the chased car the radio last asked the colour of (GetChasedCarColour comes right before each raise)
+
+// the chased car of a tPursuit (+0x10 pChasedCar; Car +0x10 pRideInfo: Type +0, SkinNumber +5)
+bool radio_chased(std::uint32_t pursuit, std::int32_t *type, std::uint32_t *skin) {
+    const std::uint32_t car = pursuit ? ps2::ld32(pursuit + 0x10u) : 0u, ride = car ? ps2::ld32(car + 0x10u) : 0u;
+    if (!ride) return false;
+    *type = static_cast<std::int32_t>(ps2::ld32(ride)), *skin = ps2::ld8(ride + 5u);
+    return true;
+}
+}  // namespace
+
+void radio_list();
+
+// tPursuit::GetExactVehicleDescription(this): one of ours (not a police car: UsageType +0x538 1 says "patrol car" in the game's code) has
+// no name line - 0xFFFFFFFF, the game's "describe it in general"
+bool radio_exact_description(ps2::Cpu &c) {
+    std::int32_t type = -1;
+    std::uint32_t skin = 0;
+    if (!on() || !radio_chased(arg(c, 4), &type, &skin) || type < 64 || !find(type)) return false;
+    if (ps2::ld32(entry_of(type) + 0x538u) == 1u) return false;
+    returns(c, 0xFFFFFFFFu);
+    return true;
+}
+
+// tPursuit::GetChasedCarColour(this): one of ours in a paint of its own - that paint's colour
+bool radio_colour_hook(ps2::Cpu &c) {
+    std::int32_t type = -1;
+    std::uint32_t skin = 0, shown = 0;
+    g_radio_type = -1;
+    radio_list();
+    if (!on() || !radio_chased(arg(c, 4), &type, &skin)) return false;
+    g_radio_type = type;
+    const char *why = "", *paint = "";
+    const int colour = type >= 64 ? radio_colour(type, skin, &why, &shown, &paint) : -1;
+    if (colour < 0) return false;
+    static std::int32_t told_type = -1;
+    static std::uint32_t told_skin = 0;
+    if (told_type != type || told_skin != skin) {
+        told_type = type, told_skin = skin;
+        std::fprintf(stderr, "[radio] car %d, skin %u (%s, #%06X): the police call it %s by %s\n", static_cast<int>(type), skin, paint, shown, kRadioColours[colour], why);
+    }
+    returns(c, 1u << colour);
+    return true;
+}
+
+// speech::mgr_t::raiseBeginPursuitIdGeneral(this, cop, racerVehicleApproximateDescription_t, colour): one of ours of the top class (CarClass
+// +0xE6 0 = A) is an "exotic" (2), every other a "sports car" (1, what the game passes); then the game's own. (The lead 2026-12-28: "keep
+// exotic", after an hour of "sports car" for all while no line was heard at all: the SPU2 dropped it, D3.)
+// NFS_RADIO_EXOTIC=0: every one a "sports car" (the comparison)
+bool radio_exotic(std::int32_t type) {
+    static const bool off = [] { const char *v = std::getenv("NFS_RADIO_EXOTIC"); return v && *v == '0'; }();
+    return !off && ps2::ld8(entry_of(type) + 0xE6u) == 0u;
+}
+
+bool radio_general(ps2::Cpu &c) {
+    const std::int32_t type = g_radio_type;
+    if (!on() || type < 64 || !find(type)) return false;
+    const bool exotic = radio_exotic(type);
+    static const bool log = std::getenv("NFS_RADIO_LOG") != nullptr;
+    if (log) std::fprintf(stderr, "[radio] frame %llu: \"%s %s\" (car %d, colour bits 0x%X)\n", static_cast<unsigned long long>(ps2::frame_count()),
+                          "<colour>", exotic ? "exotic" : "sports car", static_cast<int>(type), static_cast<unsigned>(arg(c, 7)));
+    if (exotic) c.r[6].sd[0] = 2;
+    return false;
+}
+
+// NFS_RADIO_COLOURS=1: every paint of our cars and what the police call it, once at the first race (to check the list by eye)
+void radio_list() {
+    static bool done = false;
+    if (done) return;
+    done = true;
+    if (!std::getenv("NFS_RADIO_COLOURS")) return;
+    for (const NewCar &n : kNew) {
+        const bool exotic = radio_exotic(n.type);
+        for (std::uint32_t k = 0; k < std::max<std::uint32_t>(n.paints ? n.num_paints : 1u, 1u); ++k) {
+            const char *why = "", *paint = "";
+            std::uint32_t shown = 0;
+            const std::uint32_t skin = n.paints ? n.paints[k].skin : static_cast<std::uint32_t>(n.skin);
+            const int colour = radio_colour(n.type, skin, &why, &shown, &paint);
+            if (colour >= 0) std::fprintf(stderr, "[radio list] car %d %s | %s | #%06X | %s %s | by %s\n", static_cast<int>(n.type), n.what, paint, shown, kRadioColours[colour], exotic ? "exotic" : "sports car", why);
+            else std::fprintf(stderr, "[radio list] car %d %s | skin %u | the shipped row's colour | %s\n", static_cast<int>(n.type), n.what, skin, exotic ? "exotic" : "sports car");
+        }
+    }
+}
+
 }  // namespace native::new_cars
+NFS_NATIVE(game::tPursuit_GetExactVehicleDescription_hook, "tPursuit::GetExactVehicleDescription", native::new_cars::radio_exact_description);
+NFS_NATIVE(game::tPursuit_GetChasedCarColour_hook, "tPursuit::GetChasedCarColour", native::new_cars::radio_colour_hook);
+NFS_NATIVE(game::speech_mgr_raiseBeginPursuitIdGeneral_hook, "speech::mgr_t::raiseBeginPursuitIdGeneral", native::new_cars::radio_general);
 NFS_NATIVE(game::ChooseLoadableTextures_hook, "ChooseLoadableTextures", native::new_cars::choose_hud_textures);
 NFS_NATIVE(game::CarRenderInfo_RenderDashboard_hook, "CarRenderInfo::RenderDashboard", native::new_cars::render_dashboard);
 

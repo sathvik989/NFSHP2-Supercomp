@@ -29,6 +29,7 @@ struct PreparedTexture {
     bool ea_shadow = false;  // (H156) one of the track's shadow overlays, by the texture's own name (ea_shadow_name)
     bool gt = false;  // (H153, the memory log) a GT car's: kept from race to race, bounded by its own budget (gt3_body.cpp)
     mutable void *gpu_group = nullptr;  // its bind group once the render thread made it (texture_group: no lookup, H26 #2)
+    mutable std::uint32_t used_tick = 0;  // (H170) when it was last drawn (vram's tick): its GPU copy goes first when the card is full
     mutable std::uint32_t normal_slot = 0;  // (H120) a sharp car skin's groove normal map: its RT bindless slot (0: none)
     mutable void *gpu_vanilla = nullptr;  // (H122) a swapped texture's original's bind group (Select: vanilla), beside gpu_group's 4x
     ObjectId oid;  // (object_id.hpp) what caches key it by - never its address
@@ -217,6 +218,10 @@ void light_texture(std::uint32_t hash, const std::uint32_t *pool = nullptr, std:
 bool set_live(const char *key, bool on);  // (H155) the Graphics menu: a switch (its NFS_ name) changed now; false: from the next start
 // ray tracing on and live now (NFS_RT, Select): draw_distance.cpp keeps the game's own distance then
 bool rt_traced_live();
+// the cars' traced reflections on now (ray tracing live and NFS_RT_REFLECT's switch: the PS button in photo_mode.cpp)
+bool rt_reflect_live();
+// (photo mode's REFLECTIONS OFF | ON) the cars' reflections the game's own left of the picture's middle, traced right of it
+void set_reflect_split(bool on);
 // (RAY_TRACING_PLAN.md 36 D) the cars' traced shadows on (NFS_RT=1, live, NFS_RT_SHADOWS): the game's own car shadow kept
 // only as the contact patch under each car (render_hooks.cpp car_shadow_setup)
 bool rt_car_shadows_traced();

@@ -11,7 +11,7 @@ import subprocess
 import sys
 import threading
 
-from . import core, update
+from . import core, regions, update
 
 SCREENS = ('welcome', 'discs', 'options', 'downloads', 'build', 'done')
 TITLES = {'welcome': 'Welcome', 'discs': 'Your discs', 'options': 'Options', 'downloads': 'Downloads', 'build': 'Build',
@@ -26,7 +26,7 @@ TEXT_CHARS = 66    # the body's text wraps at about this many characters (sizes 
 # (2026-12-24, the lead: "make PS5 an entry in the Target page" - the PS5 package only, the PC game not built; on every system)
 TARGETS = (('linux', 'Linux'), ('windows', 'Windows'), ('macos', 'macOS'), ('ps5', 'PS5 (package only)'))
 MAIN_DISC = 'main'
-MAIN_TITLE = 'Disc SLUS-20362'
+MAIN_TITLE = 'Disc SLUS-20362 (or another region\'s)'
 LOG_LINES = 2000
 
 
@@ -75,7 +75,7 @@ def can_next(screen, root, discs, building=False, built=False, target='linux', d
         return (folders_made(root), 'Create the folders first.')
     if screen == 'discs':
         if not has_main_disc(discs):
-            return (False, 'The required disc image (SLUS-20362) is needed.')
+            return (False, 'The game\'s disc image (%s) is needed.' % regions.ANY)
         return (not missing, 'Modern mode also needs: %s.' % '; '.join(missing))
     if screen == 'options':
         return (bool(target), 'No target can be built on this computer yet.')
@@ -431,7 +431,7 @@ class App:
 
     def screen_discs(self):
         ttk = self.ttk
-        self.text('Put your disc images (.iso) into the ISO folder, then press Check.')
+        self.text('Put your disc images (.iso, or a CD\'s .bin with its .cue) into the ISO folder, then press Check.')
         cols = ('disc', 'found', 'adds')
         self.disc_note = self.text('', side='bottom')  # (issue #1: the note and the buttons kept on the page, the table shortened)
         row = ttk.Frame(self.body)

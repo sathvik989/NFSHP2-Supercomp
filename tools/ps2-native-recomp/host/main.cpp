@@ -273,13 +273,15 @@ private:
 
     void record(std::string_view part) {
         put(saved_, part.data(), part.size());
-        std::lock_guard<std::mutex> hold(m_);
+        // the file is this thread's alone (stop() closes it after the join): written outside the lock, or a slow disk holds whoever asks
+        // for the last lines (the F9 report, on the game thread: 20 s with a disk that stood still)
         if (file_ && written_ < kFileLimit) {
             std::fwrite(part.data(), 1, part.size(), file_);
             std::fflush(file_);
             written_ += part.size();
             if (written_ >= kFileLimit) std::fputs("\n[log] this file reached 64 MB and stops here\n", file_);
         }
+        std::lock_guard<std::mutex> hold(m_);
         for (const char c : part) {
             if (c != '\n') {
                 if (partial_.size() < 4000) partial_ += c;

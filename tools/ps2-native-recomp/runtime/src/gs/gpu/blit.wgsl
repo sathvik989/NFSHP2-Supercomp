@@ -193,5 +193,19 @@ fn fs(in: VertexOut) -> @location(0) vec4<f32> {
         c = scene(in.uv);
     }
     if ((blit.options & 1u) != 0u) { c = edge_aa(in.uv, c); }
+    // (bits 3 - 4, ps2::compare_look) the PS2's own pixels: the view cut into 512 x 448 cells (the release's frame buffers: 512
+    // wide, 448 rows, stretched to the screen's 4:3 / 16:9), each the one source pixel at its centre - no smoothing, the hard steps.
+    // 2: the left half only, a thin light line at the middle; 3: the line alone (native photo mode's reflections split).
+    let look = (blit.options >> 3u) & 3u;
+    if (look != 0u) {
+        let out_x = in.uv.x * f32(blit.out_width);
+        let middle = f32(blit.out_width) * 0.5;
+        if (look >= 2u && abs(out_x - middle) < max(1.0, f32(blit.out_width) / 960.0)) { return vec4<f32>(0.9, 0.9, 0.9, 1.0); }
+        if (look == 1u || (look == 2u && out_x < middle)) {
+            let cell = (floor(in.uv * vec2<f32>(512.0, 448.0)) + 0.5) / vec2<f32>(512.0, 448.0);
+            let at = vec2<i32>(floor(cell * vec2<f32>(f32(blit.width), f32(blit.height))));
+            c = scene_texel(at.x, at.y);
+        }
+    }
     return vec4<f32>(clamp(c, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
 }

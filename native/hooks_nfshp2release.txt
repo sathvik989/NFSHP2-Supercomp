@@ -220,6 +220,7 @@
 00178978  # H109 phase 7: cops4.cpp
 001485F0  # H109 phase 7: cops4.cpp (a log)
 00207648  # H109 phase 7: cops4.cpp
+00206BC8  # D3: events.cpp
 001513C8  # GetNumTrackPositionMarkers(uint32 hash): the race tool's start grid (track_editor.cpp)
 00151408  # GetTrackPositionMarker(uint32 hash, int index): the race tool's start, splits, finish (track_editor.cpp)
 00184BD8  # FrontendDatabase::StartSkipFEGame(this): NFS_DEBUG_RACE direction = reverse written after it (debug_mode.cpp)
@@ -315,3 +316,9 @@
 001AEEE0  # sound::jukebox::GetTrackArtist(int, int): its artist (audio/mp3_player.cpp)
 001AEF30  # sound::jukebox::GetTrackLabel(int, int): its album (audio/mp3_player.cpp)
 0024D870  # NameEntry::HandleEvent(NameEntry*, ScreenMessage, ScreenCallbackData*): the Player Names screen's row and page for players 3 / 4 (player_names.cpp, H164)
+0022AA20  # tPursuit::GetChasedCarColour(tPursuit *): one of our cars' paint by its own colour (H166, new_cars.cpp)
+0022AA50  # tPursuit::GetExactVehicleDescription(tPursuit *): ours 0xFFFFFFFF, the general line (H166, new_cars.cpp)
+0020A5E0  # speech::mgr_t::raiseBeginPursuitIdGeneral(mgr, cop, approximate description, colour): ours of class A "exotic" (H166, new_cars.cpp)
+001A3398  # SetVideoMode(VIDEO_MODE): every disc runs the NTSC way; a disc that asks PAL is a European one (H172, language.cpp)
+0021E0D0  # LanguageManager::SetLanguage(LanguageManager*, e_Languages): the kept language at the start; a chosen one is kept (H172, language.cpp)
+0016F8C8  # ShouldSeeLanguageSelectScreen(void): a European disc's Language screen at the first start (H172, language.cpp)

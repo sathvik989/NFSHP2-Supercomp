@@ -84,6 +84,9 @@ struct PipeConfig {
     bool steer = true;
     double max_speedup = 1.05;
     double steer_above_ms = 30.0, steer_below_ms = 5.0;
+    // (D5, GitHub issue 3) target_ms is the least: where frames come late now and then or the device takes its sound in big bursts, the target
+    // grows to what they need, up to this. With 60 ms fixed, one 30 ms frame a second kept nearly everything stretched. 0: fixed.
+    double target_max_ms = 120.0;
 };
 
 struct PipeStats {
@@ -93,6 +96,8 @@ struct PipeStats {
     std::uint64_t dry = 0;                  // times it ran dry: pieces of sound that ended because there was no more
     std::uint64_t stretched = 0;            // frames made while stretching
     std::uint64_t at_cap = 0;               // frames made at the slowest tempo allowed
+    std::uint64_t slowed = 0;               // (D5) frames made clearly slower (a tempo under 0.95): what can be heard
+    double target_top = 0, dip_top = 0, block_gap_top = 0;  // the highest target; the deepest dip under the average level; the longest wait between two blocks (ms, while playing)
     double consumed = 0;                    // game frames those made up
     double slowest = 1.0;                   // slowest tempo asked for
     double first = -1.0, last = -1.0;       // device time of the first sound and of the latest block
@@ -125,7 +130,9 @@ public:
     // Sound waiting, in milliseconds of game time (what the title bar shows).
     double queued_ms() const { return (static_cast<double>(stretcher_.head()) - position_.load(std::memory_order_relaxed)) / (kRate / 1000.0); }
     // The emulation waits while this is true.
-    bool full() const { return queued_ms() > (tempo() < 1.0 ? config_.pace_stretch_ms : config_.pace_ms); }
+    bool full() const { return queued_ms() > (tempo() < 1.0 ? config_.pace_stretch_ms : config_.pace_ms) + target_ms() - config_.target_ms; }
+    // The amount of waiting sound steered to now (config().target_ms, or more on a PC that needs it).
+    double target_ms() const { return target_.load(std::memory_order_relaxed); }
     // The tempo now: 1 plays as made, 0.5 twice as slow.
     double tempo() const { return tempo_.load(std::memory_order_relaxed); }
     // Drop what is waiting (a state was loaded); the device thread does it before its next block.
@@ -141,6 +148,7 @@ public:
 
 private:
     double choose_tempo(double now, double waiting_ms);
+    void choose_target(double dt, double waiting_ms);
     void fade(std::int16_t *lr, std::size_t frames, bool in);
 
     static constexpr double kStall = 0.25;    // a gap this long between two pushes of sound is not counted as running time (a long frame, a hold)
@@ -151,6 +159,7 @@ private:
     PipeConfig config_;
     Stretcher stretcher_;
     std::atomic<bool> flush_{false};
+    std::atomic<double> target_{0.0};
     std::atomic<double> position_{0.0}, tempo_{1.0}, last_push_{-1.0};
     std::atomic<double> rate_{1.0}, frame_gap_{0.0};  // from the emulation thread: speed of the game, longest recent frame (seconds)
 
@@ -167,6 +176,8 @@ private:
     // device thread only
     double level_ms_ = -1.0, last_render_ = -1.0;
     bool starved_ = true, playing_ = false, fade_in_ = false, prev_complete_ = false, last_live_ = false;
+    double need_gap_ = 0.0, need_dip_ = 0.0;  // the longest frame and the deepest dip below the average level lately (ms), slowly forgotten
+    bool filling_ = false;   // steer: playing a little slower to bring the waiting sound up to the target
     bool speeding_ = false;  // steer: playing faster to bring the waiting sound down to the target
     std::int16_t last_[kMaxChannels] = {};
     double first_ = -1.0;

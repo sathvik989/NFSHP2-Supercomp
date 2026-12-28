@@ -17,8 +17,8 @@ namespace native::mp3_player {
 void tick(ps2::Cpu &c);
 
 // the EA TRAX page's "MP3 Player" type (settings_menu.cpp): the songs found (scanned again when asked), each one's status
-// (the game's six: 0 none, 1 races, 2 Hot Pursuit, 3 the menus, 4 menus and races, 5 everywhere; all 0 at every
-// start, the lead)
+// (the game's six: 0 none, 1 races, 2 Hot Pursuit, 3 the menus, 4 menus and races, 5 everywhere; 0 until
+// set, kept between starts by the file's name)
 struct Song {
     std::string path, title, artist, album, genre;
     int status = 0;

@@ -144,13 +144,7 @@ std::string game_text() {
     return t;
 }
 
-void write(const std::string &text) {
-    std::lock_guard<std::mutex> lock(quick::g_hitch_lock);
-    std::FILE *file = quick::hitch_file();
-    if (!file) return;
-    std::fputs(text.c_str(), file);
-    std::fflush(file);
-}
+void write(const std::string &text) { quick::hitch_write(text); }  // (H167: the disk worker writes it, not the emulation thread)
 
 // every frame, on the emulation thread, after hook_frame_close and before hook_profile_frame (native.cpp)
 void frame_ends() {

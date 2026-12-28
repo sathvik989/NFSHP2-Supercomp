@@ -10,6 +10,8 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <string>
+#include <filesystem>
 #include <vector>
 #include <thread>
 #include <atomic>
@@ -145,7 +147,10 @@ void hold(const std::string &path, std::uint64_t size) {
 #endif
 }
 
+std::string g_image_path;  // (the disc-error message: where the player's image is)
+
 bool open(const std::string &path) {
+    g_image_path = path;
     g_file = os::open(path, "rb");
     if (!g_file) return false;
     prefetch(path);
@@ -216,6 +221,56 @@ bool open(const std::string &name, std::uint64_t size, Reader reader, Probe prob
 
 bool is_open() { return static_cast<bool>(g_reader); }
 
+namespace {
+
+// The file a sector belongs to, for a message ("" when none: the directories, the gaps).
+std::string file_at(std::uint32_t sector) {
+    for (const auto &[path, entry] : g_index)
+        if (!entry.directory && sector >= entry.sector && sector - entry.sector <= (entry.size ? (entry.size - 1) / kSector : 0)) return path;
+    return {};
+}
+
+// One read of the image, with what a failed one gets (H171; before: zeros went to the game, which hung in its loader and wrote log
+// lines without end - 17 GB in 8 minutes): tried again up to 3 times, 50 ms apart; still failing, the player is told which file and
+// sector and the run ends (ps2::fatal). A read past the image's end is not a failure (the caller logs it short, as before).
+// PS2_FAULT_DISC_READ=<frame>[:<count>] (H169, the toolkit's fault injection): from that frame on the next <count> (1) tries fail as
+// a bad sector does - 1 shows the retry, 4 and up the message. A test switch.
+std::size_t read_checked(std::uint32_t sector, std::uint32_t count, void *out, std::size_t want) {
+    const std::uint64_t offset = static_cast<std::uint64_t>(sector) * kSector;
+    const std::size_t expect = offset >= g_size ? 0 : static_cast<std::size_t>(std::min<std::uint64_t>(want, g_size - offset));
+    static std::atomic<std::uint32_t> failed{0};
+    std::size_t got = 0;
+    for (int attempt = 0;; ++attempt) {
+        static const char *v = std::getenv("PS2_FAULT_DISC_READ");
+        static const long long at = v && *v ? std::atoll(v) : -1;
+        static std::atomic<long long> left{v && std::strchr(v, ':') ? std::atoll(std::strchr(v, ':') + 1) : 1};
+        if (at >= 0 && g_indexed && frame_count() >= static_cast<std::uint64_t>(at) && left.fetch_sub(1) > 0) {
+            std::fprintf(stderr, "[fault] PS2_FAULT_DISC_READ: the read of sector %u count %u at frame %llu fails (a test)\n", sector, count, static_cast<unsigned long long>(frame_count()));
+            got = 0;
+        } else {
+            got = g_reader(offset, out, want);
+        }
+        if (got >= expect || !g_indexed || (g_probe && !g_probe(offset, want))) return got;  // (not there yet - a download - is not a failure)
+        const std::uint32_t n = ++failed;
+        if (n <= 5 || n % 100 == 0)  // (a failing drive: not a line per read)
+            std::fprintf(stderr, "[disc] READ FAILED: sector %u count %u, %zu of %zu bytes, try %d of 4 (failed reads so far: %u)\n", sector, count, got, expect, attempt + 1, n);
+        if (attempt == 3) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    const std::string file = file_at(sector);
+    // (the lead, 2026-12-28: no "copying your own disc"; say it may be corrupted and where to put another image)
+    std::error_code full_error;
+    std::filesystem::path image = std::filesystem::absolute(std::filesystem::path(g_image_path), full_error);
+    if (full_error) image = g_image_path;
+    fatal("Sorry, the game could not read its disc image and has to close.\n\n"
+          "The disc image may be corrupted. Please try another disc image: put it in this folder in place of the old one, with the same name:\n" +
+          (image.has_parent_path() ? image.parent_path().string() : std::string(".")) + "\n" + (image.has_filename() ? image.filename().string() : std::string()) +
+          "\n\n(For a problem report: " + (file.empty() ? std::string() : "file " + file + ", ") + "sector " + std::to_string(sector) + ", " +
+          std::to_string(count) + " sectors, tried 4 times.)");
+}
+
+}
+
 bool read(std::uint32_t sector, std::uint32_t count, void *out) {
     for (const Extra &e : g_extra)
         if (sector >= e.first && sector < e.first + e.count) {
@@ -230,7 +285,7 @@ bool read(std::uint32_t sector, std::uint32_t count, void *out) {
     const std::size_t want = static_cast<std::size_t>(count) * kSector;
     if (cost::g_on) cost::g_disc_bytes += want;
     const auto started = hitch::on() ? hitch::Clock::now() : hitch::Clock::time_point{};
-    const std::size_t got = g_reader(static_cast<std::uint64_t>(sector) * kSector, out, want);
+    std::size_t got = read_checked(sector, count, out, want);
     if (hitch::on()) {  // PS2_HITCH_LOG=<ms>: a disc read that held the game up (one third of the limit, since a frame has other work too)
         const double ms = hitch::ms_since(started);
         if (ms > hitch::threshold_ms() / 3) std::fprintf(stderr, "[hitch] disc read of %u sectors at sector %u (%.1f MB) took %.1f ms\n", count, sector, want / 1048576.0, ms);
@@ -292,6 +347,14 @@ std::optional<Entry> find(const std::string &raw) {
     while (!path.empty() && path.front() == '/') path.erase(path.begin());
     auto it = g_index.find(upper(path));
     if (it == g_index.end()) return std::nullopt;
+    {   // (H169, the toolkit's fault injection) PS2_FAULT_MISSING_FILE=<part of a name>: the disc's files whose path has it are not there.
+        static const std::string gone = [] { const char *v = std::getenv("PS2_FAULT_MISSING_FILE"); return upper(v ? v : ""); }();
+        if (!gone.empty() && upper(path).find(gone) != std::string::npos) {
+            static int said = 0;
+            if (said++ < 20) std::fprintf(stderr, "[fault] PS2_FAULT_MISSING_FILE: %s is not there (a test)\n", path.c_str());
+            return std::nullopt;
+        }
+    }
     return it->second;
 }
 

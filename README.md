@@ -69,16 +69,18 @@ dump yourself.
 
 | Disc | Needed for |
 |---|---|
-| Need for Speed: Hot Pursuit 2 (PS2, USA) | the game itself - **required** |
+| Need for Speed: Hot Pursuit 2 (PS2; the USA, Europe, Korea or Asia disc) | the game itself - **required** |
 | Gran Turismo 4 (USA, v2.00) | the added cars |
 | Gran Turismo 4 Spec II **v1.10** (the image, or the GT4 Online Beta SCUS-97436 with the Spec II v1.10 `.xdelta` in the Mods folder) | more added cars and their engine sounds |
 | Gran Turismo 3: A-Spec (USA, v1.10) | more added cars, the Porsche 911 GT3 among them |
 | Ford Street Racing (Europe) | the Ford GT90 |
 
+The images as `.iso`; Ford Street Racing, a CD, also as `.bin` with its `.cue`.
 
 ## Install
 
-1. Download the installer for your system from **Releases** (Windows `.zip`, macOS `.dmg`, Linux `.AppImage`).
+1. Download the installer for your system from **Releases** (Windows `.zip`, macOS `.dmg`, Linux `.AppImage`: Ubuntu 22.04
+   or as new).
 2. Run it, point it at the folder with your disc images, and choose where to install.
 3. It downloads its build tools, builds the game on your machine and installs a **Need For Speed Hot Pursuit 2** folder you start
    like any PC game. The first install takes a while; later updates are much quicker.

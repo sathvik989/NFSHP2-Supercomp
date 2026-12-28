@@ -371,7 +371,7 @@ void pace() {
     const double nominal = 1.0 / ps2::field_hz();
     double seconds = nominal;
     if (g_audio) {
-        const double trim = std::clamp((g_pipe->queued_ms() - g_pipe->config().target_ms) / 100.0 * 0.0005, -0.0005, 0.0005);
+        const double trim = std::clamp((g_pipe->queued_ms() - g_pipe->target_ms()) / 100.0 * 0.0005, -0.0005, 0.0005);
         seconds = (1.0 + trim) * nominal;
         g_pipe->frame(audio_seconds());
         // the PC's guard (window.cpp clock_pace): more than a quarter second waiting - the game waits, a second at most
@@ -1240,6 +1240,7 @@ void set_editor_session(bool on) {
 }
 std::uint64_t edit_pad() { return g_edit_pad.load(std::memory_order_relaxed); }
 std::uint16_t host_buttons() { return g_host_buttons.load(std::memory_order_relaxed); }
+bool host_ps_button() { return false; }  // (the PS button is the system's)
 void set_pad_capture(bool on, std::uint16_t) { g_capture.store(on, std::memory_order_relaxed); }
 bool photo_key_take() { return false; }
 bool free_cam_mode() { return g_free_cam.load(std::memory_order_relaxed); }

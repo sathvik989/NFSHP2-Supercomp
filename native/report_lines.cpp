@@ -8,6 +8,7 @@
 #include "guest_types.hpp"
 #include "modern_mode.hpp"
 
+#include "ps2/disc.hpp"
 #include "ps2/gpu_access.hpp"
 #include "ps2/memory.hpp"
 #include "ps2/system.hpp"
@@ -24,6 +25,43 @@
 #endif
 
 namespace native::report_lines {
+
+// (H171; before: the game ran on without its files and without a word) the two files all of the game's data is in must be on the disc
+// image and inside it - an image copied only in part has their names but not their ends. Else the player is told and the run ends.
+static void check_disc() {
+    if (!ps2::disc::is_open()) return;
+    for (const char *name : {"NFSHP2/ZDIR.BIN", "NFSHP2/ZZDATA.BIN"}) {
+        const auto e = ps2::disc::find(name);
+        const bool whole = e && e->sector + static_cast<std::uint64_t>((e->size + ps2::disc::kSector - 1) / ps2::disc::kSector) <= ps2::disc::sector_count();
+        if (whole) continue;
+        ps2::fatal(std::string("The game cannot start: its data file ") + name + (e ? " is cut short" : " is missing") + " in the disc image.\n\n"
+                   "The disc image is damaged or incomplete (or not Need For Speed Hot Pursuit 2 for the PlayStation 2). "
+                   "Copy the image again from your own disc and run the setup once more.");
+    }
+}
+
+// (H169, DEV_TOOLKIT_PLAN.md 5) the build in the LOG, once at the start: a player's log said neither which version it was nor
+// whether the build had AVX2 code (GitHub issues 1 / 16 took a day for that)
+void log_build() {
+    static bool said = false;
+    if (said) return;
+    said = true;
+    check_disc();
+#if defined(__AVX2__)
+    const char *code = "AVX2 code";
+#elif defined(__aarch64__)
+    const char *code = "ARM code";
+#else
+    const char *code = "NO AVX2 code (the scalar paths)";
+#endif
+#if defined(__x86_64__) || defined(__i386__)
+    const char *cpu = __builtin_cpu_supports("avx2") ? "this processor has AVX2" : "this processor has NO AVX2";
+#else
+    const char *cpu = "not an x86 processor";
+#endif
+    std::fprintf(stderr, "[build] %s; port %s, tools %s, built %s; %s; %s\n", game::kRelease ? "nfshp2release" : "nfshp2beta", PS2_NATIVE_COMMIT, PS2_SOURCE_COMMIT,
+                 __DATE__, code, cpu);
+}
 
 namespace {
 

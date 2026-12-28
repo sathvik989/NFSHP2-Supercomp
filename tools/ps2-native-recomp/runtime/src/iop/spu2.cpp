@@ -665,6 +665,20 @@ void keep_ticking() {
 std::uint32_t set_hi(std::uint32_t address, std::uint32_t v) { return ((v & 0xFu) << 16) | (address & 0xFFFFu); }
 std::uint32_t set_lo(std::uint32_t address, std::uint32_t v) { return (address & 0xF0000u) | (v & 0xFFFFu); }
 
+// PS2_SPU2_KEYON (D3, the lines never heard): a voice keyed on starts here at the next batch, up to 0.67 ms later; the chip's own starts
+// within 2 samples. EA's STREAM keys a stream on, sleeps 40 us (SOUND_DelayKeyOnOff) and, when the whole line is in SPU RAM already (under
+// 64 KB), reads ENVX at once: 0 = ended, the stream stopped (SOUND_CheckStreamSPUStatus) - the shorter radio and announcer lines dropped
+// before their first sample. So a voice waiting for its batch answers its envelope 2 samples into the attack. PS2_SPU2_KEYON=0: the old answer.
+bool key_on_seen() {
+    static const bool on = os::env("PS2_SPU2_KEYON") != "0";
+    return on;
+}
+std::uint32_t started_level(const Voice &v) {
+    Envelope e{};
+    for (int n = 0; n < 2; ++n) e.step((v.adsr1 >> 8) & 0x7F, false, v.adsr1 & 0x8000u);
+    return static_cast<std::uint32_t>(e.level);
+}
+
 std::uint32_t read_voice(Core &k, std::uint32_t off) {
     if (off < 0x180u) {
         const Voice &v = k.voices[off >> 4];
@@ -674,7 +688,7 @@ std::uint32_t read_voice(Core &k, std::uint32_t off) {
         case 0x4: return v.pitch;
         case 0x6: return v.adsr1;
         case 0x8: return v.adsr2;
-        case 0xA: return static_cast<std::uint32_t>(v.env.level);
+        case 0xA: return v.key_on && key_on_seen() ? started_level(v) : static_cast<std::uint32_t>(v.env.level);
         case 0xC: return static_cast<std::uint32_t>(v.vol[0].level);
         default: return static_cast<std::uint32_t>(v.vol[1].level);
         }
