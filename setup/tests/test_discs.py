@@ -191,6 +191,23 @@ class Synthetic(unittest.TestCase):
         self.assertTrue(found['renamed.bin'].known)         # the .bin is read without its .cue
         self.assertIn('put My Disc (En,Fr).bin next to it', found['My Disc (En,Fr).cue'].message)
 
+    def test_cue_forms(self):
+        """(issue 14) Redump's names and the forms a .cue comes in: CRLF, a BOM, MODE1 / MODE2, the folder given with / at its end."""
+        n = 'Ford Street Racing (Europe) (En,Fr,De,Es,It)'
+        self.car_disc()
+        os.makedirs(self.p('my discs'))
+        self.raw('cd.iso', os.path.join('my discs', n + '.bin'))
+        cue = os.path.join(self.p('my discs'), n + '.cue')
+        for kind in ('MODE2/2352', 'MODE1/2352'):
+            for start in (b'', b'\xef\xbb\xbf'):
+                for named in (n + '.bin', n.upper() + '.BIN', 'D:\\dumps\\' + n + '.bin'):
+                    with open(cue, 'wb') as f:
+                        f.write(start + ('FILE "%s" BINARY\r\n  TRACK 01 %s\r\n    INDEX 01 00:00:00\r\n' % (named, kind)).encode())
+                    self.assertEqual([os.path.basename(x) for x in discs.cue_files(cue)], [named.split('\\')[-1]])
+                    for folder in (self.p('my discs'), self.p('my discs').replace(os.sep, '/') + '/', self.p('.')):
+                        found = [os.path.basename(d.path) for d in discs.scan(folder) if not d.path.endswith('.iso')]
+                        self.assertEqual(found, [n + '.bin'])       # (no line for the .cue: its .bin is there)
+
     def test_cue_with_music(self):
         self.car_disc()
         self.raw('cd.iso', 'd (Track 1).bin')

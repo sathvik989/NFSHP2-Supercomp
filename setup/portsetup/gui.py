@@ -54,6 +54,19 @@ def discs_from_state(state):
     return out
 
 
+def refresh_discs(cfg):
+    """(2026-12-29, issue 14: v0.1.4's "not recognised" for a .bin / .cue shown again by v0.1.5, which reads them) the saved list
+    is what an earlier setup saw: the ISO folder is read again. Kept as it is when nothing was ever checked, or the folder is
+    not there now (a network share)."""
+    m = load_module('discs')
+    if m is None or not cfg.discs or not os.path.isdir(cfg.iso_folder()):
+        return
+    try:
+        cfg.discs = m.scan_with_installed(cfg.iso_folder(), cfg.root)
+    except Exception:           # (the disc screen's Check says what is wrong)
+        pass
+
+
 def has_main_disc(discs):
     return any(d.key == MAIN_DISC and d.known for d in discs)
 
@@ -206,6 +219,9 @@ class App:
         self.cfg = core.Config(root=root, source=source or core.default_source(), mode='modern', jobs=state.get('jobs', default_jobs()),
                                discs=discs_from_state(state), iso_dir=state.get('iso_dir', ''), ps5=bool(state.get('ps5')))
         core.choose(self.cfg, target_from_state(state))
+        if not demo:
+            refresh_discs(self.cfg)
+            state = dict(state, discs=[vars(d) for d in self.cfg.discs])
         self.shortcut_made = False
         self.built = bool(state.get('built'))
 
@@ -267,7 +283,8 @@ class App:
         self.win.withdraw()
         for s in SCREENS:
             self.show(s)
-        self.show(first_screen(state, root))
+        first = first_screen(state, root)
+        self.show('discs' if first == 'options' and not demo and self.missing_car_discs(first) else first)
         self.win.deiconify()
         self.win.after(100, self.poll)
         if not demo:  # (update.py) a newer installer offered as the window opens: asked in the background, never in the way
@@ -337,9 +354,9 @@ class App:
             self.show(SCREENS[SCREENS.index(self.screen) + 1])
             self.save()
 
-    def missing_car_discs(self):
+    def missing_car_discs(self, screen=None):
         """The car discs Modern still needs (the lead 2026-12-24: Modern needs them); only asked on the disc screen."""
-        if self.screen != 'discs' or self.cfg.mode != 'modern' or not has_main_disc(self.cfg.discs):
+        if (not screen and self.screen != 'discs') or self.cfg.mode != 'modern' or not has_main_disc(self.cfg.discs):
             return ()
         try:
             from .modern import cars
@@ -411,6 +428,7 @@ class App:
             state = core.load_state(self.cfg.root)
             self.cfg.discs = discs_from_state(state)
             self.cfg.iso_dir = state.get('iso_dir', '')
+            refresh_discs(self.cfg)
             self.built = bool(state.get('built'))
             self.root_l.configure(text=self.cfg.root)
             self.refresh_welcome()
@@ -664,6 +682,7 @@ class App:
             if m is None:
                 self.step_l.configure(text='Building is not available yet.')
                 return
+            refresh_discs(self.cfg)     # (discs put in after the Check)
             try:
                 steps = m.build_steps(self.cfg)
             except Exception as e:

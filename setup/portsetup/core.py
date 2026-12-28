@@ -698,6 +698,7 @@ def log_header(cfg, steps):
         pass
     lines.append('Target %s%s, mode %s, jobs %d' % (cfg.target, ' (the PS5 package only)' if cfg.ps5_only else '', cfg.mode, cfg.jobs))
     for d in cfg.discs:
-        lines.append('Disc: %s %s, %s' % (d.boot, 'recognised' if d.known else 'not recognised', d.title))
+        lines.append('Disc: %s %s, %s%s' % (d.boot, 'recognised' if d.known else 'not recognised', d.title,
+                                            '' if d.known else ' (%s)' % d.message))
     lines.append('Steps: ' + ', '.join(s.name for s in steps))
     return lines

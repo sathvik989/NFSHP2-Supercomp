@@ -61,6 +61,21 @@ class Logic(unittest.TestCase):
         core.save_state(self.root, cfg, {'built': False})
         self.assertEqual(gui.first_screen(core.load_state(self.root), self.root), 'options')
 
+    def test_refresh_discs(self):
+        """(issue 14) an update shows what is in the ISO folder now, not the list the setup before it saved."""
+        core.make_folders(self.root)
+        old = core.Disc('unknown', 'x.bin', os.path.join(self.root, 'ISO', 'x.bin'), '', '', False, 'this format is not read yet', '')
+        cfg = core.Config(root=self.root, source='.', discs=[old])
+        with mock.patch('portsetup.discs.scan_with_installed', lambda folder, root: [disc()]):
+            gui.refresh_discs(cfg)
+            self.assertTrue(cfg.discs[0].known)
+            cfg.discs, cfg.iso_dir = [old], os.path.join(self.root, 'a share that is off')
+            gui.refresh_discs(cfg)
+            self.assertEqual(cfg.discs, [old])          # (not readable now: kept)
+            cfg.discs, cfg.iso_dir = [], ''
+            gui.refresh_discs(cfg)
+            self.assertEqual(cfg.discs, [])             # (nothing checked yet: the player presses Check)
+
     def test_can_next(self):
         self.assertFalse(gui.can_next('welcome', self.root, [])[0])
         core.make_folders(self.root)

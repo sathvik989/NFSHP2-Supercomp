@@ -284,7 +284,7 @@ def _candidates(folder):
 def cue_files(path):
     """The full paths of the files a .cue names, in its order (its first one holds the data track)."""
     with open(path, 'rb') as f:
-        text = f.read(256 * 1024).decode('utf-8', 'replace')
+        text = f.read(256 * 1024).decode('utf-8-sig', 'replace')
     names = [a or b for a, b in re.findall(r'^\s*FILE\s+(?:"([^"\r\n]+)"|(\S+))', text, re.I | re.M)]
     return [os.path.join(os.path.dirname(path), re.split(r'[\\/]', n)[-1]) for n in names]
 
