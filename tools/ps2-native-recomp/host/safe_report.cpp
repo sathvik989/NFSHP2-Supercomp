@@ -183,6 +183,45 @@ std::vector<std::string> spellings(const fs::path &p) {
     return out;
 }
 
+// e-mail, MAC and network addresses taken out of a text, line by line: std::regex is slow (D13: the report of a 32-minute session held the
+// closed game on its last picture for minutes), so a line first has to hold what a match cannot do without: an @, five ':' / '-' or three
+// '.' with (hex) digits between them. No pattern crosses a line's end.
+std::string without_addresses(const std::string &text) {
+    static const std::regex ip(R"(\b(?:\d{1,3}\.){3}\d{1,3}\b)"), mac(R"(\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b)"),
+        mail(R"([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})");
+    std::string out;
+    out.reserve(text.size());
+    for (std::size_t at = 0; at < text.size();) {
+        std::size_t end = text.find('\n', at);
+        end = end == std::string::npos ? text.size() : end + 1;
+        bool has_mail = false, has_mac = false, has_ip = false;
+        int dots = 0, marks = 0;
+        char before = 0;
+        for (std::size_t i = at; i < end; ++i) {
+            const char ch = text[i];
+            const bool digit = ch >= '0' && ch <= '9', hex = digit || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F');
+            const bool digit_before = before >= '0' && before <= '9';
+            has_mail |= ch == '@';
+            if (digit) has_ip |= dots >= 3;
+            else dots = ch == '.' && digit_before ? dots + 1 : 0;
+            if (hex) has_mac |= marks >= 5;
+            else marks = (ch == ':' || ch == '-') && (digit_before || (before >= 'a' && before <= 'f') || (before >= 'A' && before <= 'F')) ? marks + 1 : 0;
+            before = ch;
+        }
+        if (has_mail || has_mac || has_ip) {
+            std::string line = text.substr(at, end - at);
+            if (has_mail) line = std::regex_replace(line, mail, "<e-mail>");
+            if (has_mac) line = std::regex_replace(line, mac, "<mac>");
+            if (has_ip) line = std::regex_replace(line, ip, "<address>");
+            out += line;
+        } else {
+            out.append(text, at, end - at);
+        }
+        at = end;
+    }
+    return out;
+}
+
 }  // namespace
 
 std::string clean(const std::string &text, const fs::path &saves) {
@@ -200,13 +239,7 @@ std::string clean(const std::string &text, const fs::path &saves) {
     // the account and computer names anywhere else (a path that is not under the home folder, a window title, a device name)
     replace_all(t, user_name(), "<user>", true);
     replace_all(t, computer_name(), "<computer>", true);
-    // network addresses, MAC addresses and e-mail addresses
-    static const std::regex ip(R"(\b(?:\d{1,3}\.){3}\d{1,3}\b)"), mac(R"(\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b)"),
-        mail(R"([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})");
-    t = std::regex_replace(t, mail, "<e-mail>");
-    t = std::regex_replace(t, mac, "<mac>");
-    t = std::regex_replace(t, ip, "<address>");
-    return t;
+    return without_addresses(t);
 }
 
 namespace {
