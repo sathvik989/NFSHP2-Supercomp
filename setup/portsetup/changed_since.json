@@ -1,8 +1,13 @@
 {
 "ALPHA-v0.1.5": [
 "setup/make_changed_since.py",
+"setup/portsetup/changed_since.json",
 "setup/portsetup/core.py",
+"setup/portsetup/discs.py",
+"setup/portsetup/gui.py",
 "setup/portsetup/procs.py",
+"setup/tests/test_discs.py",
+"setup/tests/test_gui.py",
 "setup/tests/test_windows.py"
 ],
 "ALPHA-v0.1.4": [
