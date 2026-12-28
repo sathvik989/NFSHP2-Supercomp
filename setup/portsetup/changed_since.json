@@ -33,6 +33,7 @@
 "setup/port_setup.py",
 "setup/portsetup/asia_moves.py",
 "setup/portsetup/build.py",
+"setup/portsetup/changed_since.json",
 "setup/portsetup/core.py",
 "setup/portsetup/discs.py",
 "setup/portsetup/gui.py",
