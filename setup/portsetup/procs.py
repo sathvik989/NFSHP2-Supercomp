@@ -5,6 +5,7 @@ stop(p): asks it to end, then ends it. Standard library only."""
 import os
 import signal
 import subprocess
+import sys
 
 WINDOWS = os.name == 'nt'
 
@@ -26,6 +27,47 @@ if WINDOWS:
     if not getattr(subprocess.Popen, '_no_window', False):
         subprocess.Popen.__init__ = _hidden_init
         subprocess.Popen._no_window = True
+
+# (2026-12-28, a Steam Deck: "/bin/sh: undefined symbol: rl_trim_arg_from_keyseq", B402) the packaged setup on Linux runs with
+# LD_LIBRARY_PATH on its own _internal/ (PyInstaller's starter) and passed it on to every program: where /bin/sh is bash
+# (SteamOS, Arch, Fedora) it loaded our older libreadline. Every program is started with the player's own environment; only the
+# setup started again as Python (core.PY before the scripts' Python is there) keeps it: it needs those libraries itself.
+
+
+def players_env(env, own):
+    """env without what the packaged program (its libraries in the folder `own`) set for itself."""
+    own = os.path.abspath(own)
+
+    def ours(p):
+        return bool(p) and (os.path.abspath(p) + os.sep).startswith(own + os.sep)
+    e = {k: v for k, v in env.items() if not k.startswith('_PYI_') and k != 'LD_LIBRARY_PATH_ORIG'}
+    if 'LD_LIBRARY_PATH' in e:
+        left = [p for p in e['LD_LIBRARY_PATH'].split(os.pathsep) if p and not ours(p)]
+        if left:
+            e['LD_LIBRARY_PATH'] = os.pathsep.join(left)
+        else:
+            del e['LD_LIBRARY_PATH']
+    for k in ('TCL_LIBRARY', 'TK_LIBRARY'):
+        if ours(e.get(k)):
+            del e[k]
+    return e
+
+
+def _is_setup(args):
+    first = args if isinstance(args, (str, bytes, os.PathLike)) else (list(args) or [''])[0]
+    return os.fsdecode(first) == sys.executable
+
+
+if sys.platform.startswith('linux') and getattr(sys, 'frozen', False) and not getattr(subprocess.Popen, '_players_env', False):
+    _linux_popen_init = subprocess.Popen.__init__
+
+    def _clean_init(self, args, *rest, **kw):
+        if not _is_setup(args):
+            env = kw.get('env')
+            kw['env'] = players_env(os.environ if env is None else env, sys._MEIPASS)
+        _linux_popen_init(self, args, *rest, **kw)
+    subprocess.Popen.__init__ = _clean_init
+    subprocess.Popen._players_env = True
 
 
 def group():

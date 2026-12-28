@@ -97,6 +97,15 @@ class Processes(unittest.TestCase):
         procs.stop(p)
         self.assertIsNotNone(p.poll())
 
+    def test_players_env(self):
+        """(2026-12-28, a Steam Deck) the packaged Linux setup's own libraries are not passed to the programs it starts."""
+        own = '/tmp/.mount_x/usr/bin/_internal'
+        e = {'PATH': '/usr/bin', 'LD_LIBRARY_PATH': own, 'TCL_LIBRARY': own + '/_tcl_data', 'TK_LIBRARY': own + '/_tk_data',
+             '_PYI_ARCHIVE_FILE': 'x'}
+        self.assertEqual(procs.players_env(e, own), {'PATH': '/usr/bin'})
+        e.update(LD_LIBRARY_PATH=own + ':/opt/a:/opt/b', LD_LIBRARY_PATH_ORIG='/opt/a:/opt/b', TCL_LIBRARY='/opt/tcl')
+        self.assertEqual(procs.players_env(e, own), {'PATH': '/usr/bin', 'LD_LIBRARY_PATH': '/opt/a:/opt/b', 'TCL_LIBRARY': '/opt/tcl'})
+
 
 class LineEnds(unittest.TestCase):
     def test_sitecustomize(self):

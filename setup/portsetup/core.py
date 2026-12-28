@@ -18,7 +18,7 @@ if sys.platform == 'darwin' and not os.environ.get('SSL_CERT_FILE') and os.path.
 from . import procs  # noqa: F401  (on Windows: every program the setup starts without a window of its own)
 from dataclasses import asdict, dataclass, field
 
-VERSION = 'ALPHA-v0.1.5'
+VERSION = 'ALPHA-v0.1.5.1'
 PROJECT_NAME = 'NFSHP2 Supercomp'   # (the lead, 2026-12-26; the GitHub repository's name) never the game's full name
 DEFAULT_FOLDER = 'PortSetup'
 FOLDERS = ('ISO', 'Mods', 'Output')

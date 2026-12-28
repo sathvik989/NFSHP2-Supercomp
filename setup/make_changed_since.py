@@ -7,7 +7,7 @@ import os
 import subprocess
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SINCE = {'ALPHA-v0.1.4': 'v0.1.4', 'ALPHA-v0.1.3': 'v0.1.3', 'ALPHA-v0.1.2': 'v0.1.2', 'ALPHA-v0.1.1': 'v0.1.1', 'ALPHA-v0.1': '60c9e37'}
+SINCE = {'ALPHA-v0.1.5': '8c50e8c', 'ALPHA-v0.1.4': 'v0.1.4', 'ALPHA-v0.1.3': 'v0.1.3', 'ALPHA-v0.1.2': 'v0.1.2', 'ALPHA-v0.1.1': 'v0.1.1', 'ALPHA-v0.1': '60c9e37'}
 
 
 def changed(rev):
